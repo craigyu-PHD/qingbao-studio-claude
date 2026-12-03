@@ -1,0 +1,91 @@
+/* V1 editorial studio. Original implementation; reference designs are documented in docs/DESIGN.md. */
+:root { --working-text: #53634d; }
+.stage-body { min-width: 0; }
+.hero-copy p { font-size: 14px; }
+.field-hint, .section-head p { font-size: 13px; line-height: 1.85; }
+.section-head .eyebrow { font-size: 11px; }
+.column-choice > div:nth-child(2) > span:last-child { font-size: 12px; }
+.stepper > button > span:last-child { font-size: 13px; }
+.stepper > button.active { font-weight: 600; color: #864b30; }
+.stepper > button.active::after { height: 3px; }
+.source-card, .manuscript-card { transition: border-color .18s ease, box-shadow .18s ease; }
+.source-card:hover { border-color: #b8c6aa; box-shadow: 0 5px 20px #254d4208; }
+.field-label { color: #344c39; }
+.body-editor { caret-color: #244d42; }
+.editor-toolbar > .button-row { row-gap: 5px; }
+.editor-toolbar .btn { min-height: 38px; }
+.editor-toolbar .btn[aria-pressed="true"] { color: #fff; }
+.step-error:focus { outline: 2px solid #b76a4c; outline-offset: -2px; }
+.focus-context { display: flex; gap: 12px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin: 0 0 20px; font-size: 12px; color: var(--working-text); }
+.focus-context > span:first-child { display: flex; align-items: center; gap: 8px; }
+kbd { font-family: inherit; background: #eff2e9; border: 1px solid #dce4d4; border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; font-size: 11px; white-space: nowrap; }
+.studio-focus .sidebar, .studio-focus .workspace-hero, .studio-focus .context-rail,
+.studio-focus .stepper, .studio-focus .step-footer, .studio-focus .page-footer,
+.studio-focus .mobile-menu, .studio-focus .editor-stage > .section-head { display: none; }
+.studio-focus .main-shell { margin-left: 0; }
+.studio-focus .topbar { background: #f8f9f2; }
+.studio-focus .main-shell main { max-width: 1120px; padding: 28px 36px 40px; }
+.studio-focus .workspace-grid { display: block; }
+.studio-focus .work-panel { border-color: transparent; background: transparent; box-shadow: none; overflow: visible; }
+.studio-focus .editor-stage { padding: 0; animation: none; }
+.studio-focus .manuscript-shell { box-shadow: 0 12px 50px #19382f07; }
+.studio-focus .body-editor { min-height: 65dvh; padding: 36px 48px; }
+.studio-focus .manuscript-preview { padding: 40px 48px; min-height: 65dvh; }
+.studio-focus .title-field { padding: 26px 48px 0; }
+.studio-focus .title-meter { padding-left: 48px; padding-right: 48px; }
+
+.notebook-count { display: inline-flex; align-items: center; gap: 8px; color: #6b795c; white-space: nowrap; font-size: 12px; padding-top: 8px; }
+.notebook-list { display: flex; flex-direction: column; gap: 13px; }
+.notebook-entry { background: #fffefa; border: 1px solid #dfe5d7; border-radius: 11px; overflow: hidden; }
+.notebook-entry > summary { display: flex; align-items: center; gap: 12px; padding: 17px 18px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.notebook-entry > summary::-webkit-details-marker { display: none; }
+.notebook-entry > summary::after { content: '+'; font-size: 20px; line-height: 1; color: #7b8c6e; }
+.notebook-entry[open] > summary::after { content: '−'; }
+.notebook-entry[open] > summary { border-bottom: 1px solid #e5eadf; background: #f6f8f0; }
+.notebook-icon { width: 38px; height: 41px; display: inline-flex; align-items: center; justify-content: center; background: #eaf0e1; color: #597247; border-radius: 8px; }
+.notebook-summary { flex: 1; min-width: 145px; }
+.notebook-summary > strong { font-size: 15px; font-weight: 600; color: #3f5a37; }
+.notebook-summary > small { display: flex; align-items: center; gap: 5px; color: #6d7b60; font-size: 11px; margin-top: 3px; }
+.notebook-entry > summary .tag { white-space: normal; max-width: 100%; }
+.notebook-content { padding: 21px; overflow-wrap: anywhere; }
+.notebook-abstract { color: #506247; font-size: 14px; }
+.notebook-finding { border-top: 1px solid #e7ecdf; margin-top: 19px; padding-top: 17px; }
+.notebook-finding h3 { color: #3d5b35; font-size: 17px; margin: 9px 0; }
+.notebook-finding p { margin-bottom: 10px; font-size: 13px; color: #59694e; white-space: pre-wrap; }
+.notebook-finding p strong { font-weight: 500; color: #455b39; }
+.notebook-links { display: flex; gap: 12px; flex-wrap: wrap; }
+.notebook-citations { display: flex; flex-direction: column; gap: 10px; margin-top: 22px; padding-top: 17px; border-top: 1px solid #e7ecdf; font-size: 13px; color: #4e653e; }
+@media (min-width: 1650px) {
+  :root { font-size: 16px; }
+  .field-label { font-size: 16px; }
+  .section-head p, .hero-copy p { font-size: 15px; }
+  .rail-card p, .notebook-finding p { font-size: 14px; }
+  .nav-item { font-size: 15px; }
+}
+@media (max-width: 1100px) {
+  .stepper > button > span:last-child { font-size: 11px; }
+  .hero-copy p { font-size: 12px; }
+  .section-head p, .field-hint { font-size: 12px; }
+}
+@media (max-width: 610px) {
+  .stepper > button > span:last-child { font-size: 11px; letter-spacing: -.4px; }
+  .stepper > button { min-height: 72px; }
+  .column-choice > div:nth-child(2) > span:last-child { font-size: 12px; }
+  .btn, .icon-btn, .segmented > button { min-height: 42px; }
+  .editor-toolbar > .button-row { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 5px; }
+  .editor-toolbar > .button-row > .btn { min-height: 42px; font-size: 12px; justify-content: flex-start; }
+  .editor-toolbar > .segmented { margin-top: 3px; }
+  .studio-focus .main-shell main { padding: 18px 14px 25px; }
+  .studio-focus .body-editor, .studio-focus .manuscript-preview { padding: 23px 20px; }
+  .studio-focus .title-field { padding: 21px 20px 0; }
+  .studio-focus .title-meter { padding-left: 20px; padding-right: 20px; }
+  .focus-context { margin: 10px 0 17px; font-size: 11px; }
+  .notebook-content { padding: 16px; }
+  .notebook-entry > summary { padding: 15px; gap: 10px; }
+  .notebook-entry > summary .tag { order: 4; }
+  .notebook-summary > small { font-size: 10px; }
+  .notebook-finding h3 { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .source-card, .manuscript-card { transition: none; }
+}

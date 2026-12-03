@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { createCloudHandler, guestQuota } from '../server/cloud-handler.mjs';
+import { cloudAuth } from '../server/cloud-auth.mjs';
+import { cloudProviderStore } from '../server/cloud-providers.mjs';
+import { fixture } from './cloud-fixture.mjs';
+const PASSWORD = '合成測試-password-123';
+const request = (cookie = '', method = 'GET', csrf = '', body) => new Request('https://qingbao.example/api/session', { method, headers: { cookie, 'x-csrf-token': csrf, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+const client = handle => {
+  let cookie = '', csrf = '', user;
+  const call = (path, method = 'GET', body, extra = {}) => handle(new Request('https://qingbao.example' + path, { method, headers: { cookie, 'x-csrf-token': csrf, 'content-type': 'application/json', ...extra }, ...(body ? { body: JSON.stringify(body) } : {}) }));
+  return { call, async login(body) { const response = await call('/api/session', 'POST', body); assert.equal(response.status, 200); const json = await response.json(); cookie = response.headers.get('set-cookie').split(';')[0]; csrf = json.csrfToken; user = json.user; return json; }, get cookie() { return cookie; }, get csrf() { return csrf; }, get user() { return user; } };
+};
+test('Password registration has independent salted hashes, fixed member tenants and persistent case-insensitive login', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment);
+  const a = await auth.register(request(), 'Alice', PASSWORD), b = await auth.register(request(), 'Bob', PASSWORD);
+  assert.equal(a.user.role, 'member'); assert.equal(a.user.authMethod, 'password'); assert.match(a.user.id, /^member:[a-f\d]{32}$/); assert.notEqual(a.user.id, b.user.id);
+  const records = Object.values((await f.store.read()).data.accounts.records);
+  assert.notEqual(records[0].password.salt, records[1].password.salt); assert.notEqual(records[0].password.hash, records[1].password.hash);
+  assert.deepEqual({ N: records[0].password.N, r: records[0].password.r, p: records[0].password.p }, { N: 32768, r: 8, p: 3 });
+  assert.equal(JSON.stringify((await f.store.read()).data).includes(PASSWORD), false);
+  const restart = cloudAuth(f.store, f.environment), login = await restart.passwordLogin(request(), 'ALICE', PASSWORD);
+  assert.equal(login.user.id, a.user.id); assert.equal(login.user.username, 'alice'); assert.equal((await restart.session(request(login.cookie.split(';')[0]))).username, 'alice'); assert.notEqual(login.value.nonce, a.value.nonce);
+  await assert.rejects(auth.passwordLogin(request(), 'alice', 'wrong-password-123'), e => e.status === 401 && e.message === '帳號或密碼不正確。');
+  await assert.rejects(auth.passwordLogin(request(), 'nobody', PASSWORD), e => e.status === 401 && e.message === '帳號或密碼不正確。');
+  await assert.rejects(auth.register(request(), 'ALICE', PASSWORD), e => e.status === 409);
+});
+test('Passwords reject oversized/short input and bad usernames before derivation; concurrent names have CAS uniqueness', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment);
+  for (const password of ['short', 'x'.repeat(129)]) await assert.rejects(auth.register(request(), 'alice', password), e => e.status === 400);
+  for (const name of ['ab', 'a/b', '__proto__', ' xname']) await assert.rejects(auth.register(request(), name, PASSWORD), e => e.status === 400);
+  assert.equal(f.blob.blobs.size, 0);
+  const result = await Promise.allSettled([auth.register(request(), 'same', PASSWORD), auth.register(request(), 'SAME', PASSWORD)]);
+  assert.equal(result.filter(r => r.status === 'fulfilled').length, 1); assert.equal(result.find(r => r.status === 'rejected').reason.status, 409);
+  assert.equal(Object.values((await f.store.read()).data.accounts.records).length, 1);
+});
+test('Password bucket throttles unknown users before hashing and registration cannot evade shared guest/member daily quota', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment);
+  await f.store.mutate(data => { data.limits['password-ip:' + auth.clientBucket(request())] = { count: 8, until: Date.now() + 900000 }; });
+  await assert.rejects(auth.passwordLogin(request(), 'unknown', PASSWORD), e => e.status === 429);
+  const a = await auth.register(request(), 'alice', PASSWORD), b = await auth.register(request(), 'bob', PASSWORD), guest = await auth.guest(request());
+  const env = { ...f.environment, QINGBAO_GUEST_SHARED_DAILY_TASK_LIMIT: '2', QINGBAO_GUEST_SHARED_DAILY_CALL_LIMIT: '2' };
+  const aq = guestQuota(f.store, a.user.id, env), gq = guestQuota(f.store, guest.user.id, env), bq = guestQuota(f.store, b.user.id, env);
+  await aq.reserveTask('one'); await gq.reserveTask('one'); await assert.rejects(bq.reserveTask('one'), e => e.status === 429);
+  await aq.reserveCall({ taskId: 'one' }); await gq.reserveCall({ taskId: 'one' }); await assert.rejects(aq.reserveCall({ taskId: 'one' }), e => e.status === 429);
+  assert.equal((await bq.public()).sharedUsed, 2); assert.equal((await bq.public()).sharedCallsUsed, 2);
+});
+test('Only explicitly authorized owner setup maps password account to original owner store, leaving provider AAD and drafts intact', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment);
+  const providers = await cloudProviderStore(f.store, f.environment); await providers.update({ gemini: 'synthetic-preserved-key' }, true);
+  await f.store.mutate(data => { data.jobs.original = { id: 'original', status: 'paused' }; });
+  const member = await auth.register(request(), 'member', PASSWORD), cookie = member.cookie.split(';')[0];
+  await assert.rejects(auth.setOwnerAccount(request(cookie, 'POST', member.csrfToken), 'owner', PASSWORD), e => e.status === 403);
+  const owner = await auth.login(request(), f.environment.QINGBAO_ACCESS_CODE), ownerCookie = owner.cookie.split(';')[0], setupRequest = request(ownerCookie, 'POST', owner.csrfToken);
+  const before = (await f.store.read()).data.providers;
+  await assert.rejects(auth.setOwnerAccount(request(ownerCookie, 'POST'), 'owner', PASSWORD), e => e.status === 403);
+  await assert.rejects(auth.setOwnerAccount(setupRequest, 'member', PASSWORD), e => e.status === 409);
+  await auth.setOwnerAccount(setupRequest, 'Owner', PASSWORD);
+  const login = await auth.passwordLogin(request(), 'OWNER', PASSWORD);
+  assert.equal(login.user.role, 'owner'); assert.equal(login.user.id, f.store.owner); assert.equal(auth.storeFor(login.value).pathname, f.store.pathname);
+  assert.deepEqual((await f.store.read()).data.providers, before); assert.equal((await f.store.read()).data.jobs.original.id, 'original');
+  assert.equal((await cloudProviderStore(auth.storeFor(login.value), f.environment)).get('gemini'), 'synthetic-preserved-key');
+  assert.equal((await cloudProviderStore(auth.storeFor(member.value), f.environment)).get('gemini'), '');
+  await assert.rejects(auth.setOwnerAccount(request(login.cookie.split(';')[0], 'POST', login.csrfToken), 'owner', PASSWORD), e => e.status === 403);
+  await auth.setOwnerAccount(setupRequest, 'owner', 'changed-password-456');
+  assert.equal(await auth.session(request(login.cookie.split(';')[0])), null);
+  assert.ok(await auth.session(request(ownerCookie))); assert.equal((await auth.login(request(), f.environment.QINGBAO_ACCESS_CODE)).user.role, 'owner');
+});
+test('Member HTTP APIs isolate drafts, forbid key writes/listing, enforce CSRF/recovery and revoke logout nonce', async () => {
+  const f = fixture(), handle = createCloudHandler({ store: f.store, environment: f.environment }), a = client(handle), b = client(handle), owner = client(handle);
+  const caps = await (await a.call('/api/session')).json(); assert.equal(caps.authMethods.password, true); assert.equal(caps.authMethods.google.available, false);
+  await a.login({ mode: 'register', username: 'alice', password: PASSWORD, role: 'owner', owner: f.store.owner }); await b.login({ mode: 'register', username: 'bob', password: PASSWORD });
+  assert.equal(a.user.role, 'member'); const quota = await (await a.call('/api/health')).json(); assert.equal(quota.quota.limit, 6); assert.equal(quota.quota.sharedLimit, 20); assert.equal(quota.quota.sharedCallsLimit, 80);
+  const initial = await (await a.call('/api/tool', 'POST', { name: 'qingbao_get_workspace' })).json(), w = initial._meta.workspace;
+  const doc = { ...w.library.documents[0], title: 'Alice private', body: 'private body' };
+  assert.equal((await a.call('/api/tool', 'POST', { name: 'qingbao_save_workspace', arguments: { expectedRevision: w.revision, library: { ...w.library, documents: [doc] } } })).status, 200);
+  const bw = await (await b.call('/api/tool', 'POST', { name: 'qingbao_get_workspace' })).json(); assert.equal(bw._meta.workspace.library.documents[0].body, '');
+  assert.equal((await a.call('/api/providers', 'PUT', { keys: {} })).status, 403);
+  const publicProviders = await (await a.call('/api/providers')).json(); assert.equal(publicProviders.readOnly, true); assert.equal(publicProviders.shared, true); assert.equal(JSON.stringify(publicProviders).includes('synthetic-'), false);
+  assert.equal((await a.call('/api/accounts')).status, 404); assert.equal((await a.call('/api/auth/account')).status, 403);
+  assert.equal((await a.call('/api/tool', 'POST', { name: 'qingbao_get_workspace' }, { 'x-csrf-token': '' })).status, 403);
+  assert.equal((await a.call('/api/session', 'POST', { mode: 'password', username: 'alice', password: PASSWORD }, { origin: 'https://evil.example' })).status, 403);
+  const mismatch = await a.call('/api/session', 'POST', { mode: 'password', username: 'bob', password: PASSWORD, expectedIdentity: a.user.id }); assert.equal(mismatch.status, 409); assert.equal(mismatch.headers.get('set-cookie'), null);
+  assert.equal((await a.call('/api/health', 'GET', undefined, { 'x-qingbao-identity': b.user.id })).status, 401);
+  const restore = await a.call('/api/session', 'POST', { mode: 'password', username: 'alice', password: PASSWORD, expectedIdentity: a.user.id }); assert.equal(restore.status, 200); assert.equal((await restore.json()).user.id, a.user.id);
+  assert.equal((await a.call('/api/session', 'DELETE')).status, 200); assert.equal((await a.call('/api/health')).status, 401);
+  await owner.login({ code: f.environment.QINGBAO_ACCESS_CODE }); const setup = await owner.call('/api/auth/account', 'POST', { username: 'owner', password: PASSWORD }); assert.equal(setup.status, 200); assert.equal((await setup.json()).account.username, 'owner');
+  assert.equal((await owner.call('/api/auth/account')).status, 200);
+});
+
+test('Session secret rotation revokes old cookies while stable private account index keeps the same password tenant', async () => {
+  const f = fixture(), original = cloudAuth(f.store, f.environment), first = await original.register(request(), 'alice', PASSWORD);
+  const rotated = cloudAuth(f.store, { ...f.environment, QINGBAO_SESSION_SECRET: 'rotated-synthetic-session-secret-0123456789abcdef' });
+  assert.equal(await rotated.session(request(first.cookie.split(';')[0])), null);
+  const login = await rotated.passwordLogin(request(), 'alice', PASSWORD); assert.equal(login.user.id, first.user.id);
+});
+test('Legacy signed owner sessions keep private workspace access but explicitly require fresh code for account settings', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment), owner = await auth.login(request(), f.environment.QINGBAO_ACCESS_CODE);
+  const legacy = { owner: owner.value.owner, nonce: owner.value.nonce, expires: owner.value.expires };
+  const payload = Buffer.from(JSON.stringify(legacy)).toString('base64url'), signature = createHmac('sha256', f.environment.QINGBAO_SESSION_SECRET).update(payload).digest('base64url');
+  const cookie = '__Host-qingbao-session=' + payload + '.' + signature;
+  await f.store.mutate(data => { data.sessions[legacy.nonce] = { expires: legacy.expires }; });
+  const valid = await auth.session(request(cookie)); assert.equal(auth.user(valid).authMethod, 'legacy'); assert.equal(auth.storeFor(valid).pathname, f.store.pathname);
+  await assert.rejects(auth.setOwnerAccount(request(cookie, 'POST', auth.csrf(valid)), 'owner', PASSWORD), e => e.status === 403);
+  await assert.rejects(auth.requireOwnerLink(request(cookie, 'POST', auth.csrf(valid))), e => e.status === 403);
+});

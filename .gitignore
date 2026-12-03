@@ -1,0 +1,90 @@
+# Dependencies and generated builds
+node_modules/
+dist/
+
+# Local credentials, databases and manuscripts
+.local/
+.env
+.env.*
+!.env.example
+config.env
+providers.json
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.pem
+*.key
+exports/
+
+# Personal QA and host-specific handoffs
+qa/*
+!qa/.gitkeep
+LOCAL-CHECKPOINT.md
+docs/API-SETUP-STATUS.md
+
+# System files and logs
+*.log
+.DS_Store
+
+# Rebuildable output and caches
+build/
+out/
+.next/
+.nuxt/
+.output/
+.svelte-kit/
+.vite/
+.turbo/
+.parcel-cache/
+.cache/
+cache/
+caches/
+coverage/
+*.tsbuildinfo
+
+# Temporary files and test artifacts
+tmp/
+temp/
+.tmp/
+logs/
+test-results/
+playwright-report/
+*.tmp
+*.temp
+*.bak
+*.swp
+
+# Downloaded archives and installers
+downloads/
+download/
+*.zip
+*.tgz
+*.tar
+*.tar.gz
+*.7z
+*.rar
+*.dmg
+*.pkg
+*.exe
+*.msi
+
+# Authentication and certificate containers
+auth.json
+credentials.json
+.netrc
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# External model weights and bulk asset stores
+external-assets/
+model-downloads/
+*.safetensors
+*.gguf
+*.ggml
+*.ckpt
+*.pt
+*.pth
+*.onnx

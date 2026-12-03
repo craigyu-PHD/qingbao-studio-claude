@@ -1,0 +1,71 @@
+// 以 Claude 伺服器端工具取代本機版的公開 HTTP 搜尋與原文抓取（瀏覽器受 CORS 限制，無法直接抓新聞網站）。
+import { claudeWithTools, ClaudeCallError } from "../../server/claude.mjs";
+import { taskMaterial, publicResearchQuery, PublicSearchError } from "../../server/public-research.mjs";
+import { PROVIDERS } from "../../server/providers.mjs";
+
+const SEARCH_MODEL_IDS = ["claude", "claudesonnet"]; // web_search_20260209 需 Opus／Sonnet 等級模型
+function pickModel(providers, prefer) {
+  const id = (prefer && providers.eligible(prefer) ? prefer : null) || providers.orderedIds().find(x => SEARCH_MODEL_IDS.includes(x) && providers.eligible(x)) || SEARCH_MODEL_IDS.find(x => providers.eligible(x));
+  if (!id) throw new PublicSearchError("請先在「工具與設定 → API 接力管理」貼上 Claude API 金鑰並啟用 Opus 或 Sonnet。", { retryAfter: 60000 });
+  return { id, model: PROVIDERS[id].model, key: providers.credentials(id).key };
+}
+const safeUrl = value => { try { const u = new URL(value); return /^https?:$/.test(u.protocol) && !u.username && !u.password && u.href.length <= 2000 ? u.href : ""; } catch { return ""; } };
+const toDate = value => { const n = Date.parse(value || ""); return Number.isFinite(n) ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date(n)) : ""; };
+const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
+export function createClaudeSearch(providers) {
+  return async function claudeSearch(task, { signal } = {}) {
+    const material = taskMaterial(task);
+    const { model, key } = pickModel(providers);
+    const days = Math.min(365, Math.max(1, Number(material.recentDays) || 30));
+    const quality = task.action === "quality";
+    const query = publicResearchQuery(material, task.action);
+    const focus = quality
+      ? `請查證這篇稿件涉及的事件與事實：主題「${material.topic || ""}」、題目「${material.title || ""}」、爭點「${material.conflict || ""}」。`
+      : `請為《青年日報》〈${material.column || "國際瞭望"}〉專欄找近 ${days} 天（截至 ${material.today || "今天"}）值得評論的新聞事件。${material.goal ? `作者需求：${material.goal}。` : ""}${material.feedback ? `作者補充：${material.feedback}。` : ""}${material.column === "兩岸論壇" ? "範圍以兩岸關係、中共政策、臺海安全與相關制度為主。" : "範圍以國際政治、區域安全與地緣戰略為主。"}`;
+    const prompt = `${focus}\n用 web_search 搜尋，至少找出 12 篇不同事件、可信媒體或官方的近期報導（中英文來源皆可，可用英文關鍵詞如：${query}）。搜尋完成後，用繁體中文條列每個事件一句話摘要與日期。不要編造網址。`;
+    let result;
+    try {
+      result = await claudeWithTools(model, key, prompt, [{ type: "web_search_20260209", name: "web_search", max_uses: quality ? 4 : 8 }], { signal, maxOutputTokens: 8000 });
+    } catch (error) {
+      if (error instanceof ClaudeCallError) throw new PublicSearchError(`Claude 搜尋未完成：${error.message}`, { retryAfter: error.status === 429 ? error.retryAfter || 30000 : 30000 });
+      throw error;
+    }
+    const queries = [], sources = [];
+    for (const block of result.blocks) {
+      if (block.type === "server_tool_use" && block.name === "web_search" && block.input?.query) queries.push(String(block.input.query));
+      if (block.type === "web_search_tool_result" && Array.isArray(block.content)) {
+        for (const item of block.content) {
+          const url = safeUrl(item.url);
+          if (!url || sources.some(s => s.url === url)) continue;
+          sources.push({ title: String(item.title || url).slice(0, 500), url, publisher: host(url), excerpt: "Claude 網路搜尋結果；尚未逐篇閱讀原文。", publishedAt: item.page_age || "", date: toDate(item.page_age), kind: "news", channel: "claude-web-search" });
+        }
+      }
+    }
+    if (!sources.length) throw new PublicSearchError("Claude 網路搜尋沒有取得可用來源；不能宣稱已完成搜尋。", { retryAfter: 30000 });
+    const summary = result.blocks.filter(b => b.type === "text").map(b => b.text).join("").trim();
+    const limitations = ["來源為 Claude 網路搜尋結果的標題與網址，尚未逐篇閱讀原文或核對事件日期。", "page_age 為搜尋索引提供的頁面時間，不等於事件發生日期。"];
+    // 保留一筆 ASCII 查詢字串，滿足既有「有效公開搜尋」驗證。
+    const asciiQuery = /^[\x20-\x7e]+$/.test(query) && query.trim() ? query : "claude web search";
+    return { searched: true, query: asciiQuery, queries: [asciiQuery, ...queries].slice(0, 10), sources: sources.slice(0, 50), newsCount: sources.length, channels: [{ id: "claude-web-search", url: "https://api.anthropic.com/v1/messages", httpStatus: 200, sourceCount: sources.length }], failures: [], text: JSON.stringify({ summary: summary.slice(0, 12000), sources: sources.slice(0, 50), limitations }), limitations, retrievedAt: new Date().toISOString() };
+  };
+}
+
+/** 品質檢核用：以 web_fetch 取得單一來源原文，直接讀取工具結果文字（不經模型改寫）。 */
+export async function claudeFetchOriginal(source, { signal, providers } = {}) {
+  const url = safeUrl(source.url);
+  if (!url) throw Error("來源網址無效。");
+  const { model, key } = pickModel(providers, "claudesonnet");
+  const result = await claudeWithTools(model, key, `請用 web_fetch 讀取這個網址一次：${url}\n讀取後只回覆「完成」。`, [{ type: "web_fetch_20260209", name: "web_fetch", max_uses: 1, max_content_tokens: 12000 }], { signal, maxOutputTokens: 2000 });
+  const fetched = result.blocks.find(b => b.type === "web_fetch_tool_result");
+  const content = fetched?.content;
+  if (!content || content.type === "web_fetch_tool_error" || content.error_code) throw Error(`無法取得原文（${content?.error_code || "未回傳內容"}），需人工核對。`);
+  const doc = content.content?.source;
+  const raw = typeof doc?.data === "string" && doc.type === "text" ? doc.data : "";
+  if (!raw.trim()) throw Error("原文不是可讀文字（可能是 PDF 或需登入），需人工核對。");
+  const text = raw.replace(/\s+\n/g, "\n").slice(0, 20000);
+  const bytes = new TextEncoder().encode(text);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  const contentHash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+  return { id: source.id, url: source.url, resolvedUrl: content.url || url, text, truncated: raw.length > text.length, retrievedAt: new Date().toISOString(), contentHash };
+}

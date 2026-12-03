@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cloudAuth } from '../server/cloud-auth.mjs';
+import { cloudProviderStore, decryptProviderConfig } from '../server/cloud-providers.mjs';
+import { fixture } from './cloud-fixture.mjs';
+const req = headers => new Request('https://qingbao.example/api/session', { headers });
+test('Cloud signed HttpOnly cookie, stable CSRF and persisted logout revocation', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment);
+  assert.equal(await auth.session(req()), null);
+  await assert.rejects(auth.login(req(), 'wrong'), error => error.status === 401);
+  const login = await auth.login(req(), f.environment.QINGBAO_ACCESS_CODE), cookie = login.cookie.split(';')[0];
+  assert.match(login.cookie, /HttpOnly; Secure; SameSite=Strict/);
+  assert.equal((await auth.session(req({ cookie }))).owner, f.store.owner);
+  const restarted = cloudAuth(f.store, f.environment);
+  assert.equal(restarted.csrf(await restarted.session(req({ cookie }))), login.csrfToken);
+  await assert.rejects(auth.require(new Request('https://qingbao.example/api/tool', { method: 'POST', headers: { cookie } })), error => error.status === 403);
+  const mutation = new Request('https://qingbao.example/api/session', { method: 'DELETE', headers: { cookie, 'x-csrf-token': login.csrfToken } });
+  await auth.logout(mutation);
+  assert.equal(await restarted.session(req({ cookie })), null);
+  assert.equal(await auth.session(req({ cookie: cookie + 'tampered' })), null);
+});
+test('Cloud login rejects repeated invalid access codes and missing secure configuration', async () => {
+  const f = fixture(), auth = cloudAuth(f.store, f.environment);
+  for (let i=0;i<8;i++) await assert.rejects(auth.login(req(), 'bad'), e=>e.status===401);
+  await assert.rejects(auth.login(req(), f.environment.QINGBAO_ACCESS_CODE), e=>e.status===429);
+  await assert.rejects(cloudAuth(f.store, {}).login(req(), 'x'), e=>e.status===503);
+});
+test('Cloud providers persist only authenticated ciphertext and keep free/manual eligibility', async () => {
+  const f = fixture(), providers = await cloudProviderStore(f.store, f.environment);
+  assert.equal(providers.eligible('gemini'), true);
+  assert.equal(providers.eligible('cerebras'), false);
+  await providers.update({ groq: 'synthetic-new-key', cerebras: 'synthetic-trial-key' }, true, { enabled: { cerebras: true, groq: false } });
+  assert.equal(providers.eligible('cerebras'), false);
+  assert.equal(providers.eligible('groq'), false);
+  assert.equal(JSON.stringify(providers.public()).includes('synthetic-'), false);
+  const snapshot = await f.store.read();
+  assert.equal(JSON.stringify(snapshot.data).includes('synthetic-new-key'), false);
+  assert.equal(decryptProviderConfig(snapshot.data.providers, f.store.owner, f.environment).keys.groq, 'synthetic-new-key');
+  await assert.rejects(cloudProviderStore(f.store, { ...f.environment, QINGBAO_PROVIDER_ENCRYPTION_KEY: Buffer.alloc(32,1).toString('base64') }), e=>e.status===503);
+  const restarted = await cloudProviderStore(f.store, f.environment);
+  assert.equal(restarted.version, 1);
+  await restarted.update({ gemini: '' }, true);
+  assert.equal(restarted.get('gemini'), '');
+  await assert.rejects(restarted.update({ groq: 'key\nline' }, true), e=>e.status===400);
+  await assert.rejects(restarted.update({ unknown: 'key' }, true), e=>e.status===400);
+  await assert.rejects(restarted.update({ groq: 'x' }, false), e=>e.status===400);
+});

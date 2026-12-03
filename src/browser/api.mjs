@@ -1,0 +1,57 @@
+// 瀏覽器內的「本機 API」：沿用原本機版 /api/* 路由與後端邏輯，只把儲存換成 localStorage、模型換成 Claude。
+import { browserDatabase } from "./db.mjs";
+import { browserProviderStore } from "./provider-store.mjs";
+import { createClaudeSearch, claudeFetchOriginal } from "./claude-research.mjs";
+import { JobRunner } from "../../server/jobs.mjs";
+import { testProviderConnection } from "../../server/provider-test.mjs";
+import { callWorkspaceTool, WorkspaceError } from "../../server/workspace.mjs";
+
+const OWNER = "standalone-owner";
+let runtime;
+function boot() {
+  if (!runtime) {
+    const db = browserDatabase();
+    const providers = browserProviderStore();
+    const jobs = new JobRunner(db, providers, {
+      publicSearchImpl: createClaudeSearch(providers),
+      fetchOriginalImpl: claudeFetchOriginal,
+      budgetMs: 900000, maxBudgetMs: 900000,
+      callTimeoutMs: 300000, maxCallTimeoutMs: 300000,
+      maxOriginalSources: 10,
+    });
+    runtime = { db, providers, jobs, csrfToken: "browser" };
+  }
+  return runtime;
+}
+
+const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+
+export async function browserFetch(path, { method = "GET", body } = {}) {
+  const { db, providers, jobs, csrfToken } = boot();
+  const input = body ? JSON.parse(body) : {};
+  const url = new URL(path, "http://browser.local");
+  const p = url.pathname;
+  try {
+    if (method === "GET" && p === "/api/health") return reply(200, { ok: true, version: "claude-browser-1.0.0", csrfToken });
+    if (method === "GET" && p === "/api/providers") return reply(200, providers.public());
+    if (method === "PUT" && p === "/api/providers") {
+      try { return reply(200, providers.update(input.keys, input.freeTierConfirmed, { enabled: input.enabled, order: input.order })); }
+      catch (e) { throw new WorkspaceError(e.message, 400); }
+    }
+    let m;
+    if (method === "POST" && (m = p.match(/^\/api\/providers\/([^/]+)\/test$/))) {
+      const result = await testProviderConnection(providers, decodeURIComponent(m[1]), { timeoutMs: 20000 });
+      return reply(result.statusCode, { test: result.test });
+    }
+    if (method === "POST" && p === "/api/tool") return reply(200, await callWorkspaceTool(db, OWNER, input.name, input.arguments || {}));
+    if (method === "GET" && p === "/api/jobs") return reply(200, { current: jobs.current() });
+    if (method === "POST" && p === "/api/jobs") return reply(202, { job: await jobs.create(input.taskId) });
+    if (method === "POST" && (m = p.match(/^\/api\/jobs\/([^/]+)\/cancel$/))) return reply(200, { job: await jobs.cancel(decodeURIComponent(m[1])) });
+    if (method === "POST" && (m = p.match(/^\/api\/jobs\/([^/]+)\/resume$/))) return reply(202, { job: await jobs.resume(decodeURIComponent(m[1])) });
+    return reply(404, { error: "找不到此功能。" });
+  } catch (err) {
+    const status = err instanceof WorkspaceError ? err.status : 503;
+    if (status === 503) console.error("browser_api_error", err);
+    return reply(status, { error: status === 503 ? `處理失敗：${err?.message || "未知錯誤"}；資料已保留。` : err.message, status });
+  }
+}

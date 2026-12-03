@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" /><title>青報 MCP Apps 本機通訊驗收</title>
+  <style>
+    body {
+      margin: 0;
+      font: 14px system-ui;
+      background: #eef0e9;
+      color: #243a32;
+    }
+    header {
+      padding: 12px 20px;
+      background: #233e36;
+      color: white;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      height: calc(100vh - 70px);
+    }
+    section {
+      padding: 20px;
+    }
+    iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    button {
+      padding: 10px;
+      margin: 12px 0;
+    }
+    pre {
+      white-space: pre-wrap;
+      font: 13px system-ui;
+    }
+  </style>
+  <header>
+    本機 MCP Apps 通訊模擬器 · 不是真實 ChatGPT，也不代表帳號側欄驗收通過
+  </header>
+  <main>
+    <section>
+      <h2>對話事件</h2>
+      <p id="status">等待工作台連接</p>
+      <pre id="message"></pre>
+      <button id="progress" disabled>模擬搜尋進度</button
+      ><button id="answer" disabled>模擬一般回答</button>
+      <button id="complete" disabled>模擬回填釐清問題</button>
+      <button id="v7seed">載入V7五題合成測試稿</button
+      ><button id="v7progress">模擬大綱與部分全文</button
+      ><button id="v7finish">模擬全文回填</button>
+      <button id="recovery">模擬未儲存內容後重開</button>
+      <p>測試資料只寫入本機預覽資料庫。</p>
+    </section>
+    <iframe src="/" title="青報工作台"></iframe>
+  </main>
+  <script>
+    const frame = document.querySelector("iframe");
+    let task;
+    async function call(name, args = {}) {
+      const r = await fetch("/api/tool", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, arguments: args }),
+      });
+      return r.json();
+    }
+    window.addEventListener("message", async (e) => {
+      if (e.source !== frame.contentWindow || e.data?.jsonrpc !== "2.0") return;
+      const { id, method, params } = e.data;
+      let result = {};
+      if (method === "ui/initialize") {
+        result = {
+          protocolVersion: "2026-01-26",
+          hostInfo: { name: "local-qa-host", version: "1" },
+          hostCapabilities: { message: { text: {} } },
+          hostContext: { displayMode: "fullscreen" },
+        };
+        document.querySelector("#status").textContent = "工作台已完成初始化";
+      } else if (method === "tools/call") {
+        result = await call(params.name, params.arguments);
+      } else if (method === "ui/message") {
+        document.querySelector("#message").textContent = params.content[0].text;
+        const data = await call("qingbao_refresh_workspace");
+        task = data._meta.workspace.pending;
+        document.querySelector("#complete").disabled = !task;
+        document.querySelector("#progress").disabled = !task;
+        document.querySelector("#answer").disabled = !task;
+      }
+      if (id !== undefined)
+        frame.contentWindow.postMessage(
+          { jsonrpc: "2.0", id, result },
+          location.origin,
+        );
+    });
+    const notify = (result) =>
+      frame.contentWindow.postMessage(
+        {
+          jsonrpc: "2.0",
+          method: "ui/notifications/tool-result",
+          params: result,
+        },
+        location.origin,
+      );
+    document.querySelector("#progress").onclick = async () => {
+      const r = await call("qingbao_refresh_workspace");
+      task = r._meta.workspace.pending;
+      const seq =
+        Math.max(
+          0,
+          ...r._meta.workspace.activity.events
+            .filter((x) => x.taskId === task.id)
+            .map((x) => x.seq || 0),
+        ) + 1;
+      const result = await call("qingbao_submit_result", {
+        taskId: task.id,
+        resultJson: JSON.stringify({
+          kind: "progress",
+          seq,
+          stage: "sources",
+          summary: "本機模擬：已收到來源回報；本次沒有執行外網搜尋。",
+          queries: ["合成介面測試查詢"],
+          sources: [
+            {
+              title: "合成測試來源 · 僅驗收介面",
+              url: "https://example.com/qa-source",
+              publisher: "測試機構",
+            },
+          ],
+        }),
+        searched: true,
+        citations: [],
+        model: "local-qa-host",
+      });
+      notify(result);
+      document.querySelector("#status").textContent =
+        "合成搜尋進度已回報，稿件版本不變";
+    };
+    document.querySelector("#answer").onclick = async () => {
+      notify(
+        await call("qingbao_submit_result", {
+          taskId: task.id,
+          resultJson: JSON.stringify({
+            kind: "message",
+            text: "本機合成回答：資料與論證應保留來源對照，這段回覆直接顯示在工作台。",
+          }),
+          searched: false,
+          citations: [],
+          model: "local-qa-host",
+        }),
+      );
+      document.querySelector("#status").textContent =
+        "一般回答已直接回填工作台";
+      for (const id of ["progress", "answer", "complete"])
+        document.querySelector("#" + id).disabled = true;
+    };
+    const v7Fixtures = () => import("/tests/fixtures.mjs");
+    const v7Article = async () => ({
+      kind: "article",
+      title: "V7合成待審草稿",
+      body: [
+        "這是一份合成介面驗收稿，用來檢查選題、進度回報、全文回填與協作編輯。內容不是新聞事實，也不是投稿作品。",
+        "研究提出五個主題，每個主題直接列出寫作方向。使用者選用第三題後，同一個工作台就開始接收大綱與全文，不需要切換頁面。",
+        "主題對話保留提問、回答與公開執行紀錄。大綱整理完成、第一大段寫好或資料仍有缺口，都會以具體文字回報。",
+        "搜尋與證據濃縮在上方。使用者可以看見最新動作、已經過的時間與原文來源，並拉高動態列來核對較長的摘錄。",
+        "三個主要欄位可以調整寬度。需要仔細討論時拉寬對話，整理論證時拉寬大綱，編輯全文時則保留較大的稿件空間。",
+        "完整草稿回填後仍然等待作者審閱。圈選修訂只改指定文字，手動編輯與版本紀錄則保留作者對內容的控制。",
+        "已有正文時選用其他題目，工作台另建新稿。原稿及版本保留在稿庫，不因嘗試新的切角而消失。",
+        "最後可以切換A4閱讀並匯出Word。這次驗收只確認介面與資料流程；正式文章仍須核對來源、論證與作者的最終判斷。",
+      ].join("\n\n"),
+    });
+    const v7Plan = async () => {
+      const { outlineFixture } = await v7Fixtures();
+      return Object.fromEntries(
+        Object.entries(outlineFixture).filter(([k]) => k !== "kind"),
+      );
+    };
+    document.querySelector("#v7seed").onclick = async () => {
+      const { approvedFixture, researchFixture } = await v7Fixtures();
+      const { resultPatch } = await import("/src/lib/collaboration.mjs");
+      const w = (await call("qingbao_refresh_workspace"))._meta.workspace;
+      if (w.pending) {
+        document.querySelector("#status").textContent =
+          "請先取消本機待辦再載入測試稿";
+        return;
+      }
+      const d = approvedFixture();
+      d.title = "V7合成驗收原稿";
+      const r = {
+        ...researchFixture,
+        recommendation: {
+          index: 2,
+          reason:
+            "合成驗收推薦：第三題最容易核對協作前後的版本差異；不是新聞選題。",
+        },
+        topics: Array.from({ length: 5 }, (_, i) => ({
+          ...researchFixture.topics[0],
+          title: [
+            "資料來源如何核對",
+            "研究問題如何收斂",
+            "文件協作如何留痕",
+            "段落修訂如何控管",
+            "正式輸出如何驗收",
+          ][i],
+          event: `合成介面測試事件${i + 1}，非新聞事實。`,
+          angle: [
+            "對照原文、發布機構與支持範圍。",
+            "限定事件與分析問題，列出證據缺口。",
+            "以版本紀錄檢查協作前後內容。",
+            "圈選修訂只作用於指定文字。",
+            "以A4與Word檢查交付結構。",
+          ][i],
+        })),
+      };
+      Object.assign(d, resultPatch(d, r, "research", { searched: true }));
+      notify(
+        await call("qingbao_save_workspace", {
+          expectedRevision: w.revision,
+          library: {
+            ...w.library,
+            activeId: d.id,
+            documents: [d, ...w.library.documents],
+          },
+        }),
+      );
+      document.querySelector("#status").textContent =
+        "合成5題與既有正文已載入；請在工作台點選第3題";
+    };
+    document.querySelector("#v7progress").onclick = async () => {
+      const w = (await call("qingbao_refresh_workspace"))._meta.workspace;
+      task = w.pending;
+      if (task?.action !== "compose") return;
+      const articleFixture = await v7Article();
+      const seq =
+        Math.max(
+          0,
+          ...w.activity.events
+            .filter((e) => e.taskId === task.id)
+            .map((e) => e.seq || 0),
+        ) + 1;
+      notify(
+        await call("qingbao_submit_result", {
+          taskId: task.id,
+          resultJson: JSON.stringify({
+            kind: "progress",
+            seq,
+            stage: "writing",
+            summary:
+              "合成驗收：大綱已完成，全文寫到第一大段；沒有執行真實搜尋。",
+            plan: await v7Plan(),
+            preview: {
+              title: "V7合成待審草稿",
+              body: articleFixture.body.split("\n\n").slice(0, 2).join("\n\n"),
+            },
+          }),
+          searched: false,
+          citations: [],
+          model: "local-qa-host",
+        }),
+      );
+      document.querySelector("#status").textContent =
+        "大綱與部分全文已更新，正式稿尚未改動";
+    };
+    document.querySelector("#v7finish").onclick = async () => {
+      const w = (await call("qingbao_refresh_workspace"))._meta.workspace;
+      task = w.pending;
+      if (task?.action !== "compose") return;
+      const articleFixture = await v7Article();
+      notify(
+        await call("qingbao_submit_result", {
+          taskId: task.id,
+          resultJson: JSON.stringify({
+            ...articleFixture,
+            kind: "manuscript",
+            title: "V7合成待審草稿",
+            plan: await v7Plan(),
+          }),
+          searched: false,
+          citations: [],
+          model: "local-qa-host",
+        }),
+      );
+      document.querySelector("#status").textContent =
+        "八段待審草稿完成，未代替作者核准";
+    };
+    document.querySelector("#recovery").onclick = async () => {
+      const r = await call("qingbao_refresh_workspace");
+      const library = r._meta.workspace.library;
+      library.documents.find((d) => d.id === library.activeId).title =
+        "緊急副本保留測試";
+      localStorage.setItem("qingbao-unsaved-v2", JSON.stringify(library));
+      frame.src = "/";
+    };
+    document.querySelector("#complete").onclick = async () => {
+      const result = await call("qingbao_submit_result", {
+        taskId: task.id,
+        resultJson: JSON.stringify({
+          kind: "clarification",
+          summary: "本機通訊測試已成功，未執行真實搜尋。",
+          questions: ["請在真實 ChatGPT 連接後進行帳號驗收。"],
+        }),
+        searched: false,
+        citations: [],
+        model: "local-qa-host",
+      });
+      frame.contentWindow.postMessage(
+        {
+          jsonrpc: "2.0",
+          method: "ui/notifications/tool-result",
+          params: result,
+        },
+        location.origin,
+      );
+      document.querySelector("#status").textContent = "工具結果已回傳 iframe";
+      document.querySelector("#complete").disabled = true;
+    };
+  </script>
+</html>

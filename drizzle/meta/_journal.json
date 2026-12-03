@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1790997195929,
+      "tag": "0000_perfect_wolfsbane",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1791030037450,
+      "tag": "0001_amazing_iron_monger",
+      "breakpoints": true
+    }
+  ]
+}

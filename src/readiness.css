@@ -1,0 +1,9 @@
+/* Completed and disabled actions remain readable in both themes; inactivity is not conveyed by fading text. */
+.d-app .btn:disabled{opacity:1;background:var(--surface);border-color:var(--line);color:var(--muted);box-shadow:none;cursor:not-allowed}
+.d-app .btn:disabled>svg{opacity:.7}
+.d-version,.d-version time{font-size:11px}
+@media(min-width:1081px){
+ .d-flow small{font-size:11px}.d-brief-meta{font-size:11px}.d-source-top>span:nth-child(2){font-size:11px}.d-source-top small{font-size:10px}
+ .d-source-heading,.d-source-badges>span:last-child{font-size:11px}.d-editor-footer,.d-editor-footer>button{font-size:11px}
+ .d-quality-text p{font-size:11px}.d-auto-review{font-size:11px}
+}
