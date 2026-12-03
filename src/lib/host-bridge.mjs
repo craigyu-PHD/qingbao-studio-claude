@@ -181,7 +181,12 @@ export const saveProviders = (keys, freeTierConfirmed = false, options = {}) =>
     body: { keys, freeTierConfirmed, ...options },
   });
 
-export const unlockProviders = (pin) => json("/api/providers/unlock", { method: "POST", body: { pin } });
+export const unlockProviders = (pin, remember = false) => json("/api/providers/unlock", { method: "POST", body: { pin, remember } });
+export const forgetDevice = () => json("/api/providers/forget-device", { method: "POST", body: {} });
+export const verifyArchive = (token, repo) => json("/api/archive/verify", { method: "POST", body: { token, repo } });
+export const listArchive = () => json("/api/archive");
+export const readArchive = (path) => json("/api/archive/read", { method: "POST", body: { path } });
+export const saveToArchive = (doc, markdown, model = "") => json("/api/archive/save", { method: "POST", body: { doc: { id: doc.id, title: doc.title, body: doc.body }, markdown, model } });
 export const listModels = (key) => json("/api/providers/models", { method: "POST", body: key ? { key } : {} });
 export const lockProviders = () => json("/api/providers/lock", { method: "POST", body: {} });
 

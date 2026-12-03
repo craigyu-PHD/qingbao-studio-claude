@@ -102,3 +102,79 @@ test("模型與強度：依模型給可用強度，舊模型不送強度，工�
   assert.equal(store.credentials("claude").effort, "");
   await assert.rejects(store.update({}, true, { effort: { claude: "ultra" } }), /強度/);
 });
+
+const fakeVault = () => { let k = null; return { async seal(t) { k = k || "dev"; return { iv: "i", ct: Buffer.from(k + ":" + t).toString("base64") }; }, async open(s) { if (!k) throw Error("gone"); const t = Buffer.from(s.ct, "base64").toString(); return t.slice(k.length + 1); }, async forget() { k = null; }, peek: () => k }; };
+const ghToken = "github_pat_" + "A".repeat(40);
+
+test("記住這台裝置：免 PIN 自動解鎖，忘記裝置後需重設；localStorage 無明文", async () => {
+  const storage = memoryStorage(), vault = fakeVault();
+  const store = browserProviderStore(storage, { vault });
+  await assert.rejects(store.update({ claude: fakeKey }, true, {}), /PIN 碼，或勾選/);
+  await store.update({ claude: fakeKey }, true, { remember: true });
+  assert.ok(!JSON.stringify(storage.dump()).includes(fakeKey));
+  const again = browserProviderStore(storage, { vault });
+  assert.equal(again.public().locked, true);
+  await again.autoUnlock();
+  assert.equal(again.public().locked, false);
+  assert.equal(again.public().remembered, true);
+  assert.equal(again.credentials("claude").key, fakeKey);
+  const forgot = await again.forgetDevice();
+  assert.equal(forgot.keySealed, false, "沒有 PIN 備援時忘記裝置＝需重新設定");
+  assert.equal(vault.peek(), null);
+});
+
+test("PIN 使用者解鎖時勾選記住，下次自動解鎖；GitHub 權杖一起加密且可更新", async () => {
+  const storage = memoryStorage(), vault = fakeVault();
+  const store = browserProviderStore(storage, { vault });
+  await store.update({ claude: fakeKey }, true, { pin: "abc12345" });
+  const s2 = browserProviderStore(storage, { vault });
+  await s2.autoUnlock();
+  assert.equal(s2.public().locked, true);
+  await s2.unlock("abc12345", { remember: true });
+  await assert.rejects(s2.update({}, true, { github: { token: "nope", repo: "a/b" } }), /github_pat_/);
+  await assert.rejects(s2.update({}, true, { github: { token: ghToken, repo: "bad repo" } }), /帳號\/名稱/);
+  const pub = await s2.update({}, true, { github: { token: ghToken, repo: "me/qingbao-articles" } });
+  assert.equal(pub.github.ready, true);
+  assert.ok(!JSON.stringify(storage.dump()).includes(ghToken));
+  const s3 = browserProviderStore(storage, { vault });
+  await s3.autoUnlock();
+  assert.deepEqual(s3.github(), { token: ghToken, repo: "me/qingbao-articles" });
+  assert.equal(s3.credentials("claude").key, fakeKey);
+  const s4 = browserProviderStore(storage, { vault: fakeVault() }); // 別台裝置：只能用 PIN
+  await s4.autoUnlock();
+  assert.equal(s4.public().locked, true);
+  await s4.unlock("abc12345");
+  assert.equal(s4.github().token, ghToken);
+});
+
+test("GitHub 存檔：中文 base64、覆寫帶 sha、列表解析日期標題", async () => {
+  const { saveArticle, listArticles, articlePath, articleMarkdown, readArticle } = await import("../src/browser/github-archive.mjs");
+  const files = new Map(); let puts = 0;
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url), path = decodeURIComponent(u.pathname);
+    const ok = body => ({ ok: true, status: 200, json: async () => body, text: async () => body });
+    if (path === "/repos/me/arc") return ok({ full_name: "me/arc", private: true, default_branch: "main", html_url: "https://github.com/me/arc", permissions: { push: true } });
+    if (path.startsWith("/repos/me/arc/git/trees/")) return ok({ tree: [...files.keys()].map(p => ({ path: p, type: "blob", size: 1 })).concat([{ path: "README.md", type: "blob" }]) });
+    const m = path.match(/^\/repos\/me\/arc\/contents\/(.+)$/);
+    if (m && init.method === "PUT") { puts++; const b = JSON.parse(init.body); if (files.has(m[1])) assert.equal(b.sha, "sha-" + m[1]); files.set(m[1], Buffer.from(b.content, "base64").toString("utf8")); return ok({ content: { html_url: "u" } }); }
+    if (m && files.has(m[1])) return init.headers.accept.includes("raw") ? ok(files.get(m[1])) : ok({ sha: "sha-" + m[1] });
+    return { ok: false, status: 404, json: async () => ({ message: "Not Found" }) };
+  };
+  const storage = memoryStorage();
+  const doc = { id: "doc-abc12345xyz", title: "兩岸 觀察", body: "正文內容" };
+  const path = articlePath(doc, storage, new Date("2026-12-03T02:00:00Z"));
+  assert.equal(path, "articles/2026/12/2026-12-03_兩岸-觀察_docabc12.md");
+  assert.equal(articlePath({ ...doc, title: "改標題" }, storage), path, "同一篇固定同檔");
+  const cfg = { token: ghToken, repo: "me/arc" };
+  const first = await saveArticle(cfg, { path, content: articleMarkdown(doc, "# 兩岸觀察\n\n正文內容\n"), message: "m" }, { fetchImpl });
+  assert.equal(first.updated, false);
+  assert.match(files.get(path), /title: "兩岸 觀察"[\s\S]*# 兩岸觀察/);
+  assert.equal((await saveArticle(cfg, { path, content: "x", message: "m" }, { fetchImpl })).updated, true);
+  assert.equal(puts, 2);
+  const list = await listArticles(cfg, { fetchImpl });
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].date, list[0].title], ["2026-12-03", "兩岸 觀察"]);
+  files.set(path, "---\ntitle: a\n---\n\n# 內文");
+  assert.equal(await readArticle(cfg, path, { fetchImpl }), "# 內文");
+  await assert.rejects(readArticle(cfg, "../secret.md", { fetchImpl }), /路徑/);
+});

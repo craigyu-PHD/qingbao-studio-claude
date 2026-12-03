@@ -3,6 +3,7 @@ import { browserDatabase } from "./db.mjs";
 import { browserProviderStore } from "./provider-store.mjs";
 import { createClaudeSearch, claudeFetchOriginal } from "./claude-research.mjs";
 import { listClaudeModels } from "../../server/claude.mjs";
+import { verifyArchive, saveArticle, listArticles, readArticle, articlePath, articleMarkdown } from "./github-archive.mjs";
 import { JobRunner } from "../../server/jobs.mjs";
 import { testProviderConnection } from "../../server/provider-test.mjs";
 import { callWorkspaceTool, WorkspaceError } from "../../server/workspace.mjs";
@@ -29,6 +30,7 @@ const reply = (status, data) => new Response(JSON.stringify(data), { status, hea
 
 export async function browserFetch(path, { method = "GET", body } = {}) {
   const { db, providers, jobs, csrfToken } = boot();
+  await providers.autoUnlock(); // 已記住的裝置：開頁即自動解鎖
   const input = body ? JSON.parse(body) : {};
   const url = new URL(path, "http://browser.local");
   const p = url.pathname;
@@ -36,14 +38,35 @@ export async function browserFetch(path, { method = "GET", body } = {}) {
     if (method === "GET" && p === "/api/health") return reply(200, { ok: true, version: "claude-browser-1.0.0", csrfToken });
     if (method === "GET" && p === "/api/providers") return reply(200, providers.public());
     if (method === "PUT" && p === "/api/providers") {
-      try { return reply(200, await providers.update(input.keys, input.freeTierConfirmed, { enabled: input.enabled, order: input.order, pin: input.pin, models: input.models, effort: input.effort })); }
+      try { return reply(200, await providers.update(input.keys, input.freeTierConfirmed, { enabled: input.enabled, order: input.order, pin: input.pin, models: input.models, effort: input.effort, remember: input.remember, github: input.github })); }
       catch (e) { throw new WorkspaceError(e.message, 400); }
     }
     if (method === "POST" && p === "/api/providers/unlock") {
-      try { return reply(200, await providers.unlock(input.pin)); }
+      try { return reply(200, await providers.unlock(input.pin, { remember: input.remember === true })); }
       catch (e) { throw new WorkspaceError(e.message, 400); }
     }
     if (method === "POST" && p === "/api/providers/lock") return reply(200, providers.lock());
+    if (method === "POST" && p === "/api/providers/forget-device") return reply(200, await providers.forgetDevice());
+    if (p.startsWith("/api/archive")) {
+      const cfg = providers.github();
+      if (method === "POST" && p === "/api/archive/verify") {
+        const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : cfg.token;
+        if (!token || !input.repo) throw new WorkspaceError("請填入 GitHub 權杖與儲存庫名稱。", 400);
+        try { return reply(200, await verifyArchive({ token, repo: String(input.repo).trim() })); }
+        catch (e) { throw new WorkspaceError(e.message, 400); }
+      }
+      if (!cfg.token || !cfg.repo) throw new WorkspaceError(providers.public().locked ? "請先解鎖金鑰。" : "尚未設定雲端存檔：請到「雲端存檔」貼上 GitHub 權杖。", 409);
+      try {
+        if (method === "GET" && p === "/api/archive") return reply(200, { repo: cfg.repo, articles: await listArticles(cfg) });
+        if (method === "POST" && p === "/api/archive/read") return reply(200, { markdown: await readArticle(cfg, String(input.path || "")) });
+        if (method === "POST" && p === "/api/archive/save") {
+          const doc = input.doc || {};
+          if (!doc.id || !String(doc.title || "").trim() || !String(doc.body || "").trim() || typeof input.markdown !== "string") throw new WorkspaceError("文章需要標題與正文才能存檔。", 400);
+          const path = articlePath(doc);
+          return reply(200, await saveArticle(cfg, { path, content: articleMarkdown(doc, input.markdown, { model: input.model }), message: `存檔：${String(doc.title).slice(0, 60)}` }));
+        }
+      } catch (e) { if (e instanceof WorkspaceError) throw e; throw new WorkspaceError(e.message, e.status === 401 || e.status === 403 || e.status === 404 ? 400 : 502); }
+    }
     if (method === "POST" && p === "/api/providers/models") {
       // 有帶 key＝設定精靈驗證新金鑰；沒帶＝用已解鎖的金鑰查詢。
       const key = typeof input.key === "string" && input.key.trim() ? input.key.trim() : providers.credentials("claude").key;
