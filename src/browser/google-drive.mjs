@@ -3,8 +3,9 @@
 // 權杖只在記憶體、約 1 小時有效；不保存任何密鑰。
 export const GOOGLE_CLIENT_ID = "651658123642-vbagj8h3bo5f1joen9ab598bst01arkl.apps.googleusercontent.com";
 const SCOPE = "https://www.googleapis.com/auth/drive.file";
-const STATE = "qingbao-drive-v1"; // {connected, folderId, files:{docId:fileId}}
-const FOLDER = "青報寫作室文章";
+const STATE = "qingbao-drive-v2"; // {connected, folderId, files:{docId:fileId}}
+// 雲端硬碟路徑：我的雲端硬碟／011-寫作專區／001_青報寫作室
+export const ZONE_FOLDER = "011-寫作專區", PROJECT_FOLDER = "001_青報寫作室";
 const API = "https://www.googleapis.com";
 
 export class DriveAuthError extends Error { constructor(m = "Google 連線已過期，請點「連接 Google」重新授權。") { super(m); this.auth = true; } }
@@ -55,15 +56,22 @@ async function api(path, { method = "GET", body, headers = {}, raw = false } = {
 }
 const q = s => encodeURIComponent(s);
 
+async function findOrCreateFolder(name, tag, parent) {
+  const where = `mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has { key='qingbao' and value='${tag}' }${parent ? ` and '${parent}' in parents` : ""}`;
+  const found = await api(`/drive/v3/files?q=${q(where)}&fields=files(id)`);
+  if (found.files?.[0]?.id) return found.files[0].id;
+  return (await api("/drive/v3/files?fields=id", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", appProperties: { qingbao: tag }, ...(parent ? { parents: [parent] } : {}) }) })).id;
+}
+/** 確保「011-寫作專區／001_青報寫作室」存在（由本網站建立，drive.file 權限才看得到）。 */
 async function folderId() {
   const saved = read().folderId;
   if (saved) return saved;
-  const found = await api(`/drive/v3/files?q=${q(`mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has { key='qingbao' and value='root' }`)}&fields=files(id)`);
-  let id = found.files?.[0]?.id;
-  if (!id) id = (await api("/drive/v3/files?fields=id", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: FOLDER, mimeType: "application/vnd.google-apps.folder", appProperties: { qingbao: "root" } }) })).id;
+  const zone = await findOrCreateFolder(ZONE_FOLDER, "zone");
+  const id = await findOrCreateFolder(PROJECT_FOLDER, "root", zone);
   write({ folderId: id });
   return id;
 }
+export const ensureDriveFolders = folderId;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /** Markdown（# 標題、## 小標、段落）轉成 Google 文件可匯入的 HTML。 */

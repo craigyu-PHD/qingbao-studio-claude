@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Cloud, CloudUpload, ExternalLink, Loader2, X, ArrowLeft, Copy, RefreshCw, FileText, ShieldCheck, Check, Search, LogOut, Layers, CalendarDays, Newspaper } from "lucide-react";
-import { prepareDrive, requestDriveToken, driveConnected, driveReady, disconnectDrive, saveToDrive, listDriveArticles, readDriveArticle } from "../browser/google-drive.mjs";
+import { ensureDriveFolders, ZONE_FOLDER, PROJECT_FOLDER, prepareDrive, requestDriveToken, driveConnected, driveReady, disconnectDrive, saveToDrive, listDriveArticles, readDriveArticle } from "../browser/google-drive.mjs";
 
 const SAVED = "qingbao-drive-saved-v1";
 const signature = doc => `${doc.title}\u0000${doc.body}`;
@@ -59,7 +59,8 @@ export default function ArchivePanel({ doc, autosave, onClose }) {
     setError(""); setInfo("");
     // 同步呼叫：先開授權視窗，再處理後續（iOS Safari 才不會擋）。
     requestDriveToken().then(async () => {
-      setConnected(true); setInfo("已連接 Google 雲端硬碟。文章會存在「青報寫作室文章」資料夾。");
+      await ensureDriveFolders();
+      setConnected(true); setInfo(`已連接 Google 雲端硬碟，並建立資料夾「${ZONE_FOLDER}／${PROJECT_FOLDER}」，文章會存在這裡。`);
       if (autosave.pending() && doc?.title?.trim() && doc?.body?.trim()) await autosave.saveNow().catch(() => {});
     }).catch(e => setError(e.message));
   }
@@ -87,7 +88,7 @@ export default function ArchivePanel({ doc, autosave, onClose }) {
           <span className="wizard-badge"><Cloud size={18}/></span>
           <div>
             <h2 id="archive-title">文章紀錄</h2>
-            <p>自動存到你的 Google 雲端硬碟（「青報寫作室文章」資料夾，每篇一份 Google 文件）</p>
+            <p>自動存到 Google 雲端硬碟「{ZONE_FOLDER}／{PROJECT_FOLDER}」，每篇一份 Google 文件</p>
           </div>
           <button className="wizard-close" aria-label="關閉" onClick={onClose}><X size={18}/></button>
         </header>
