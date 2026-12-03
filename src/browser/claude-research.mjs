@@ -1,5 +1,5 @@
 // 以 Claude 伺服器端工具取代本機版的公開 HTTP 搜尋與原文抓取（瀏覽器受 CORS 限制，無法直接抓新聞網站）。
-import { claudeWithTools, ClaudeCallError } from "../../server/claude.mjs";
+import { claudeWithTools, ClaudeCallError, toolVersions } from "../../server/claude.mjs";
 import { taskMaterial, publicResearchQuery, PublicSearchError } from "../../server/public-research.mjs";
 import { PROVIDERS } from "../../server/providers.mjs";
 
@@ -7,7 +7,8 @@ const SEARCH_MODEL_IDS = ["claude", "claudesonnet"]; // web_search_20260209 需 
 function pickModel(providers, prefer) {
   const id = (prefer && providers.eligible(prefer) ? prefer : null) || providers.orderedIds().find(x => SEARCH_MODEL_IDS.includes(x) && providers.eligible(x)) || SEARCH_MODEL_IDS.find(x => providers.eligible(x));
   if (!id) throw new PublicSearchError("請先在「工具與設定 → API 接力管理」貼上 Claude API 金鑰並啟用 Opus 或 Sonnet。", { retryAfter: 60000 });
-  return { id, model: PROVIDERS[id].model, key: providers.credentials(id).key };
+  const c = providers.credentials(id);
+  return { id, model: c.model || PROVIDERS[id].model, key: c.key, effort: c.effort };
 }
 const safeUrl = value => { try { const u = new URL(value); return /^https?:$/.test(u.protocol) && !u.username && !u.password && u.href.length <= 2000 ? u.href : ""; } catch { return ""; } };
 const toDate = value => { const n = Date.parse(value || ""); return Number.isFinite(n) ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date(n)) : ""; };
@@ -16,7 +17,7 @@ const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); 
 export function createClaudeSearch(providers) {
   return async function claudeSearch(task, { signal } = {}) {
     const material = taskMaterial(task);
-    const { model, key } = pickModel(providers);
+    const { model, key, effort } = pickModel(providers);
     const days = Math.min(365, Math.max(1, Number(material.recentDays) || 30));
     const quality = task.action === "quality";
     const query = publicResearchQuery(material, task.action);
@@ -26,7 +27,7 @@ export function createClaudeSearch(providers) {
     const prompt = `${focus}\n用 web_search 搜尋，至少找出 12 篇不同事件、可信媒體或官方的近期報導（中英文來源皆可，可用英文關鍵詞如：${query}）。搜尋完成後，用繁體中文條列每個事件一句話摘要與日期。不要編造網址。`;
     let result;
     try {
-      result = await claudeWithTools(model, key, prompt, [{ type: "web_search_20260209", name: "web_search", max_uses: quality ? 4 : 8 }], { signal, maxOutputTokens: 8000 });
+      result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: quality ? 4 : 8 }], { signal, maxOutputTokens: 8000, effort });
     } catch (error) {
       if (error instanceof ClaudeCallError) throw new PublicSearchError(`Claude 搜尋未完成：${error.message}`, { retryAfter: error.status === 429 ? error.retryAfter || 30000 : 30000 });
       throw error;
@@ -56,7 +57,7 @@ export async function claudeFetchOriginal(source, { signal, providers } = {}) {
   const url = safeUrl(source.url);
   if (!url) throw Error("來源網址無效。");
   const { model, key } = pickModel(providers, "claudesonnet");
-  const result = await claudeWithTools(model, key, `請用 web_fetch 讀取這個網址一次：${url}\n讀取後只回覆「完成」。`, [{ type: "web_fetch_20260209", name: "web_fetch", max_uses: 1, max_content_tokens: 12000 }], { signal, maxOutputTokens: 2000 });
+  const result = await claudeWithTools(model, key, `請用 web_fetch 讀取這個網址一次：${url}\n讀取後只回覆「完成」。`, [{ type: toolVersions(model).fetch, name: "web_fetch", max_uses: 1, max_content_tokens: 12000 }], { signal, maxOutputTokens: 2000 });
   const fetched = result.blocks.find(b => b.type === "web_fetch_tool_result");
   const content = fetched?.content;
   if (!content || content.type === "web_fetch_tool_error" || content.error_code) throw Error(`無法取得原文（${content?.error_code || "未回傳內容"}），需人工核對。`);

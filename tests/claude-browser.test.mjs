@@ -18,17 +18,35 @@ test("Claude 模型槽可取用但不混入舊版免費接力清單", () => {
   }
 });
 
-test("瀏覽器金鑰需確認後才生效，三槽共用一把金鑰，格式錯誤拒絕", () => {
+test("金鑰以 PIN 加密保存：localStorage 無明文，重新載入需 PIN 解鎖，錯誤 PIN 拒絕", async () => {
   const storage = memoryStorage();
   const store = browserProviderStore(storage);
-  assert.throws(() => store.update({ claude: fakeKey }, false), /勾選確認/);
-  assert.throws(() => store.update({ claude: "not-a-key" }, true), /sk-ant-/);
-  const pub = store.update({ claude: fakeKey }, true);
+  await assert.rejects(store.update({ claude: fakeKey }, false, { pin: "abc12345" }), /勾選確認/);
+  await assert.rejects(store.update({ claude: "not-a-key" }, true, { pin: "abc12345" }), /sk-ant-/);
+  await assert.rejects(store.update({ claude: fakeKey }, true, { pin: "123" }), /至少 6/);
+  const pub = await store.update({ claude: fakeKey, claudesonnet: fakeKey }, true, { pin: "abc12345" });
+  assert.ok(!JSON.stringify(pub).includes(fakeKey), "公開設定不得回傳金鑰");
+  assert.ok(!JSON.stringify(storage.dump()).includes(fakeKey), "localStorage 不得有明文金鑰");
   assert.equal(store.credentials("claudesonnet").key, fakeKey);
   assert.ok(store.eligible("claude") && store.eligible("claudesonnet") && !store.eligible("claudehaiku"));
-  assert.ok(!JSON.stringify(pub).includes(fakeKey), "公開設定不得回傳金鑰");
-  assert.deepEqual(store.orderedIds(), ["claude", "claudesonnet", "claudehaiku"]);
-  store.update({ claude: "" }, true);
+  const reloaded = browserProviderStore(storage);
+  assert.equal(reloaded.public().locked, true);
+  assert.equal(reloaded.credentials("claude").key, "");
+  assert.ok(!reloaded.eligible("claude"));
+  await assert.rejects(reloaded.unlock("wrong-pin"), /PIN 碼錯誤/);
+  assert.equal((await reloaded.unlock("abc12345")).locked, false);
+  assert.equal(reloaded.credentials("claude").key, fakeKey);
+  reloaded.lock();
+  assert.equal(reloaded.credentials("claude").key, "");
+  await reloaded.update({ claude: "" }, true);
+  assert.equal(reloaded.public().keySealed, false);
+});
+
+test("舊版明文金鑰載入時即被移除", () => {
+  const storage = memoryStorage();
+  storage.setItem("qingbao-claude-providers-v1", JSON.stringify({ claude: fakeKey, freeTierConfirmed: true }));
+  const store = browserProviderStore(storage);
+  assert.ok(!storage.getItem("qingbao-claude-providers-v1").includes(fakeKey));
   assert.equal(store.credentials("claude").key, "");
 });
 
@@ -52,7 +70,7 @@ test("Claude 槽送出完整作者規範提示詞，而非小模型壓縮版", a
   const { JobRunner } = await import("../server/jobs.mjs");
   const db = browserDatabase(memoryStorage());
   const store = browserProviderStore(memoryStorage());
-  store.update({ claude: fakeKey }, true);
+  await store.update({ claude: fakeKey }, true, { pin: "abc12345" });
   let sent;
   const runner = new JobRunner(db, store, { publicSearchImpl: async () => { throw Error("unused"); }, generateImpl: async (id, key, input) => { sent = input; return { text: "{}", model: "m" }; } });
   const job = { id: "j", taskId: "t", status: "running", cooldowns: {}, errors: {}, seq: 0 };
@@ -69,4 +87,18 @@ test("儲存層只保留 5 筆任務，完成任務移除大型欄位", () => {
   const saved = JSON.parse(storage.getItem("qingbao-claude-db-v1"));
   assert.equal(Object.keys(saved.jobs).length, 5);
   assert.ok(Object.values(saved.jobs).every(j => !JSON.parse(j.data).grounding));
+});
+
+test("模型與強度：依模型給可用強度，舊模型不送強度，工具版本自動降級", async () => {
+  const { effortLevels, toolVersions } = await import("../server/claude.mjs");
+  assert.deepEqual(effortLevels("claude-opus-5-5"), ["low", "medium", "high", "xhigh", "max"]);
+  assert.deepEqual(effortLevels("claude-haiku-4-5"), []);
+  assert.equal(toolVersions("claude-haiku-4-5").search, "web_search_20250305");
+  assert.equal(toolVersions("claude-sonnet-5-5").fetch, "web_fetch_20260209");
+  const store = browserProviderStore(memoryStorage());
+  await store.update({ claude: fakeKey }, true, { pin: "abc12345", models: { claude: "claude-sonnet-5-5" }, effort: { claude: "xhigh" } });
+  assert.deepEqual(store.credentials("claude"), { key: fakeKey, model: "claude-sonnet-5-5", effort: "xhigh" });
+  await store.update({}, true, { models: { claude: "claude-haiku-4-5" } });
+  assert.equal(store.credentials("claude").effort, "");
+  await assert.rejects(store.update({}, true, { effort: { claude: "ultra" } }), /強度/);
 });

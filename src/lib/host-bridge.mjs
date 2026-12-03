@@ -181,6 +181,10 @@ export const saveProviders = (keys, freeTierConfirmed = false, options = {}) =>
     body: { keys, freeTierConfirmed, ...options },
   });
 
+export const unlockProviders = (pin) => json("/api/providers/unlock", { method: "POST", body: { pin } });
+export const listModels = (key) => json("/api/providers/models", { method: "POST", body: key ? { key } : {} });
+export const lockProviders = () => json("/api/providers/lock", { method: "POST", body: {} });
+
 export const saveLocalExport = (body) => {
   if (cloud || browserMode) throw new Error("網路版請使用瀏覽器匯出文件。");
   return json("/api/exports", {method:"POST",body});

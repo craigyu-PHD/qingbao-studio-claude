@@ -2,6 +2,7 @@
 import { browserDatabase } from "./db.mjs";
 import { browserProviderStore } from "./provider-store.mjs";
 import { createClaudeSearch, claudeFetchOriginal } from "./claude-research.mjs";
+import { listClaudeModels } from "../../server/claude.mjs";
 import { JobRunner } from "../../server/jobs.mjs";
 import { testProviderConnection } from "../../server/provider-test.mjs";
 import { callWorkspaceTool, WorkspaceError } from "../../server/workspace.mjs";
@@ -35,8 +36,21 @@ export async function browserFetch(path, { method = "GET", body } = {}) {
     if (method === "GET" && p === "/api/health") return reply(200, { ok: true, version: "claude-browser-1.0.0", csrfToken });
     if (method === "GET" && p === "/api/providers") return reply(200, providers.public());
     if (method === "PUT" && p === "/api/providers") {
-      try { return reply(200, providers.update(input.keys, input.freeTierConfirmed, { enabled: input.enabled, order: input.order })); }
+      try { return reply(200, await providers.update(input.keys, input.freeTierConfirmed, { enabled: input.enabled, order: input.order, pin: input.pin, models: input.models, effort: input.effort })); }
       catch (e) { throw new WorkspaceError(e.message, 400); }
+    }
+    if (method === "POST" && p === "/api/providers/unlock") {
+      try { return reply(200, await providers.unlock(input.pin)); }
+      catch (e) { throw new WorkspaceError(e.message, 400); }
+    }
+    if (method === "POST" && p === "/api/providers/lock") return reply(200, providers.lock());
+    if (method === "POST" && p === "/api/providers/models") {
+      // 有帶 key＝設定精靈驗證新金鑰；沒帶＝用已解鎖的金鑰查詢。
+      const key = typeof input.key === "string" && input.key.trim() ? input.key.trim() : providers.credentials("claude").key;
+      if (!key) throw new WorkspaceError("請先解鎖或貼上金鑰。", 400);
+      if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new WorkspaceError("這看起來不是 Anthropic API 金鑰：應以 sk-ant- 開頭，請整串複製貼上。", 400);
+      try { return reply(200, { models: await listClaudeModels(key) }); }
+      catch (e) { throw new WorkspaceError(e.status === 401 ? "金鑰無效：Anthropic 不接受這把金鑰，請確認整串都有複製到。" : e.message, 400); }
     }
     let m;
     if (method === "POST" && (m = p.match(/^\/api\/providers\/([^/]+)\/test$/))) {

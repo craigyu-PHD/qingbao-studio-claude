@@ -62,8 +62,9 @@ import {
 } from "./lib/collaboration.mjs";
 import A4Editor from "./components/A4Editor.jsx";
 import { useResizableWorkspace } from "./lib/useResizableWorkspace.jsx";
-import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport } from "./lib/host-bridge.mjs";
+import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport, unlockProviders } from "./lib/host-bridge.mjs";
 import InlinePlan from "./components/InlinePlan.jsx";
+import KeySetupWizard from "./components/KeySetupWizard.jsx";
 import { exportSignature } from "./lib/export-contract.mjs";
 import ProviderRelayPanel, { ProviderSettingsEntry } from "./components/ProviderRelayPanel.jsx";
 import { normalizeProviderOrder, reorderProvider, providerSaveDraft } from "./lib/provider-order.mjs";
@@ -207,13 +208,25 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const [providerOrder, setProviderOrder] = useState([]), [providerRemoved, setProviderRemoved] = useState({}), [providerSaving, setProviderSaving] = useState(false), [providerError, setProviderError] = useState("");
   const providerSnapshot = useRef(null), providerOperation = useRef(false);
   const [providerTestingId, setProviderTestingId] = useState(""), [providerTestResults, setProviderTestResults] = useState({});
+  const [keyPin, setKeyPin] = useState(""), [unlockPin, setUnlockPin] = useState(""), [unlockError, setUnlockError] = useState(""), [unlocking, setUnlocking] = useState(false), [keyLocked, setKeyLocked] = useState(false);
   function applyProviderConfig(value) {
     providerSnapshot.current = value;
     setProviders(value.providers || []);
     setFreeConfirmed(value.freeTierConfirmed === true);
     setProviderEnabled(Object.fromEntries((value.providers || []).map(p => [p.id,p.enabled])));
     setProviderOrder(normalizeProviderOrder(value.order,value.providers || []));
-    setApiKeys({}); setProviderAccounts({}); setProviderRemoved({}); setProviderError("");
+    setApiKeys({}); setProviderAccounts({}); setProviderRemoved({}); setProviderError(""); setKeyPin("");
+    setKeyLocked(browserMode && value.locked === true);
+    if (browserMode && value.locked) setModal(current => current || "unlock");
+    if (browserMode && value.keySealed === false) setModal(current => current || "setup");
+  }
+  async function submitUnlock(event) {
+    event?.preventDefault();
+    if (unlocking) return;
+    setUnlocking(true); setUnlockError("");
+    try { applyProviderConfig(await unlockProviders(unlockPin)); setUnlockPin(""); setModal(""); setNotice("金鑰已解鎖；關閉或重新整理網頁後會自動上鎖。"); }
+    catch (error) { setUnlockError(error.message); }
+    finally { setUnlocking(false); }
   }
   function resetProviderDraft() {
     if (providerSnapshot.current) applyProviderConfig(providerSnapshot.current);
@@ -223,7 +236,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     providerOperation.current = true; setProviderSaving(true); setProviderError("");
     try {
       const draft = providerSaveDraft({keys:apiKeys,accounts:providerAccounts,enabled:providerEnabled,order:normalizeProviderOrder(providerOrder,providers),removed:providerRemoved});
-      const saved = await saveProviders(draft.keys,freeConfirmed,draft.options);
+      const saved = await saveProviders(draft.keys,freeConfirmed,browserMode ? {...draft.options,pin:keyPin} : draft.options);
       applyProviderConfig(saved); setProviderTestResults({}); setModal("");
       setNotice(cloud ? "API接力順序與設定已儲存；未變更的金鑰及帳號資料保留。" : browserMode ? "Claude 設定已儲存在此瀏覽器。" : "API接力順序與設定已儲存在本機。");
     } catch (error) { setProviderError(error.message); }
@@ -587,6 +600,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           <ChevronRight size={13} />
         </button>
         <div className="top-tools">
+          {browserMode && <button className="key-chip" onClick={() => setModal(keyLocked ? "unlock" : providerSnapshot.current?.keySealed ? "models" : "setup")} title="金鑰、模型與強度設定">
+            <span className={`key-dot ${providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing"}`} aria-hidden="true"/>
+            {providerSnapshot.current?.keySealed ? (keyLocked ? "金鑰已上鎖" : `${(providers.find(p => p.id === "claude")?.model || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1").replace(/^\w/, c => c.toUpperCase())} · 強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[providers.find(p => p.id === "claude")?.effort] || "—"}`) : "設定金鑰"}
+          </button>}
           {cloud && identity && <button className="overview-button cloud-identity-button" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
           {cloud && identity && <button className="overview-button cloud-logout-button" disabled={busy || !state.ready} onClick={logout}>登出</button>}
           <div className="font-controls" role="group" aria-label="統一字級">
@@ -878,7 +895,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               if (command.trim()) run("discuss", command);
             }}
           >
-            {!guest && !providers.some(p => p.configured) && <div className="connection-help"><span>{browserMode ? "請由「工具與設定 → 管理接力」貼上 Claude API 金鑰。" : "請由「工具與設定 → 管理接力」設定免費雲端金鑰。"}</span></div>}
+            {!guest && browserMode && keyLocked && <div className="connection-help"><span>Claude 金鑰已上鎖。</span><Button type="button" variant="primary" onClick={() => setModal("unlock")}>輸入 PIN 解鎖</Button></div>}
+            {!guest && !providers.some(p => p.configured) && <div className="connection-help">{browserMode ? <><span>還沒連接 Claude。</span><Button type="button" variant="primary" onClick={() => setModal("setup")}>設定金鑰</Button></> : <span>請由「工具與設定 → 管理接力」設定免費雲端金鑰。</span>}</div>}
             {paused && <JobRecovery presentation={presentation} busy={busy || stopBusy} checkpointDetail={pausedDraftDetail} onRetry={() => act(state.retryTask)} onResume={() => act(state.resumeTask)}/>}
             <textarea
               aria-label="給 AI 的指令"
@@ -1264,9 +1282,18 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           onAccount={(id,value) => setProviderAccounts(values => ({...values,[id]:value}))}
           onRemove={(id,value) => { setProviderRemoved(values => ({...values,[id]:value})); if (value) setApiKeys(values => ({...values,[id]:""})); }}/>
         {!guest && <><label className="free-confirm"><input type="checkbox" disabled={providerSaving || !!providerTestingId} checked={freeConfirmed} onChange={e => setFreeConfirmed(e.target.checked)}/>{browserMode ? "我了解：金鑰只存在此瀏覽器，使用量依我的 Anthropic 帳號計費（建議在 Console 設定每月上限）。" : "我確認帳號與所選模型有免費額度，未開啟超額付費計費。"}</label>
+        {browserMode && Object.values(apiKeys).some(v => typeof v === "string" && v.trim()) && <Field label="設定 PIN 碼（加密金鑰用）" hint="金鑰會用這組 PIN 加密後才存進瀏覽器；每次開網頁需輸入 PIN 解鎖。至少 6 個字元，建議 8 個以上並混合英文與數字。忘記 PIN 只要重新貼上金鑰即可。"><input type="password" autoComplete="new-password" aria-label="設定 PIN 碼" value={keyPin} onChange={e => setKeyPin(e.target.value)} disabled={providerSaving}/></Field>}
         <Notice>{browserMode ? "三個 Claude 模型共用同一把 Anthropic API 金鑰：Opus 5.5 為主力，Sonnet 5.5 為備援接力，Haiku 5.5 預設關閉。可分別啟用、排序及測試；遇到額度或速率限制會保留進度並提供重試。" : "10 個雲端選項使用 Gemini、Groq、Cloudflare 與 OpenRouter 四個平台。同平台模型共用金鑰與免費額度；可分別啟用、排序及測試。額度用完會自動換平台接力，全部受限時保留進度並提供重試。"}</Notice>
         {providerError && <Notice type="danger">{providerError}</Notice>}
-        <div className="dialog-actions"><Button disabled={providerSaving || !!providerTestingId} onClick={() => { resetProviderDraft(); setModal(""); }}>取消變更</Button><Button variant="primary" busy={providerSaving} disabled={!!providerTestingId || !freeConfirmed || providers.length===0} onClick={persistProviderDraft}>儲存接力設定</Button></div></>}
+        <div className="dialog-actions"><Button disabled={providerSaving || !!providerTestingId} onClick={() => { resetProviderDraft(); setModal(""); }}>取消變更</Button><Button variant="primary" busy={providerSaving} disabled={!!providerTestingId || !freeConfirmed || providers.length===0 || (browserMode && Object.values(apiKeys).some(v => typeof v === "string" && v.trim()) && keyPin.length < 6)} onClick={persistProviderDraft}>儲存接力設定</Button></div></>}
+      </Dialog>}
+      {(modal === "setup" || modal === "models") && <KeySetupWizard mode={modal === "models" ? "models" : "full"} current={providerSnapshot.current} onDone={saved => { applyProviderConfig(saved); }} onClose={() => setModal("")}/>}
+      {modal === "unlock" && <Dialog title="輸入 PIN 碼解鎖金鑰" onClose={() => setModal("")}>
+        <form onSubmit={submitUnlock}>
+          <Field label="PIN 碼" hint="Claude API 金鑰以 PIN 加密保存在此瀏覽器；解鎖後只放在記憶體，關閉或重新整理網頁會自動上鎖。忘記 PIN：到「管理接力」重新貼上金鑰並設定新 PIN。"><input type="password" autoComplete="current-password" aria-label="解鎖 PIN 碼" autoFocus value={unlockPin} onChange={e => setUnlockPin(e.target.value)} disabled={unlocking}/></Field>
+          {unlockError && <Notice type="danger">{unlockError}</Notice>}
+          <div className="dialog-actions"><Button type="button" disabled={unlocking} onClick={() => setModal("")}>稍後再說</Button><Button type="submit" variant="primary" busy={unlocking} disabled={!unlockPin}>解鎖</Button></div>
+        </form>
       </Dialog>}
       {modal === "settings" && (
         <Dialog title="工具與設定" onClose={() => setModal("")}>

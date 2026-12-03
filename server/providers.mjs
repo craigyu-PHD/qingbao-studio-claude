@@ -96,7 +96,7 @@ async function checkedJson(response) {
   if (!response.ok) throw new ProviderError(`供應商回應 HTTP ${response.status}。`, response.status, retryAfterMs(response.headers.get("retry-after")));
   try { return await response.json(); } catch { throw new ProviderError("供應商回應格式錯誤。", 502); }
 }
-export async function generate(provider, key, prompt, { search = false, signal, fetchImpl = fetch, maxOutputTokens = 8192, accountId, responseSchema } = {}) {
+export async function generate(provider, key, prompt, { search = false, signal, fetchImpl = fetch, maxOutputTokens = 8192, accountId, responseSchema, model: modelOverride, effort } = {}) {
   const spec = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider] : undefined;
   if (!spec) throw new ProviderError("未知供應商。", 400);
   if (search) throw new ProviderError("此供應商槽僅支援文字生成，尚未啟用原生搜尋 grounding。", 400);
@@ -106,7 +106,7 @@ export async function generate(provider, key, prompt, { search = false, signal, 
   const tokenLimit = Math.min(maxOutputTokens, spec.maxTokens || 8192);
   if (providerCredentialId(provider) === "claude") {
     try {
-      const output = await claudeGenerate(spec.model, key, prompt, { signal, maxOutputTokens: spec.maxTokens });
+      const output = await claudeGenerate(modelOverride || spec.model, key, prompt, { signal, maxOutputTokens: spec.maxTokens, effort });
       return { text: output.text, sources: [], queries: [], searched: false, model: output.model };
     } catch (error) {
       if (error instanceof ClaudeCallError) throw new ProviderError(error.message, error.status, error.retryAfter);

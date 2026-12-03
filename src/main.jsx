@@ -5,6 +5,7 @@ import { STORAGE_KEY } from './lib/core.mjs';
 import { cloud, readRecovery } from './lib/host-bridge.mjs';
 import './workbench.css';
 import './standalone.css';
+import './claude-theme.css';
 
 class ErrorBoundary extends React.Component {
   state = { failed: false };
