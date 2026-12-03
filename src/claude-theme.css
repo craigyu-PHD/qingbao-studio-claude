@@ -348,7 +348,7 @@ html .studio.v9:not(.motion-on) * { animation: none !important; }
 @keyframes qb-caret { 50% { opacity: 0; } }
 
 /* ===== 進站 PIN 認證 ===== */
-.gate-backdrop { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; background: #060912; overflow: auto;
+.gate-backdrop { animation: none !important; position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 16px; background: #060912; overflow: auto;
   background-image: radial-gradient(700px 420px at 20% 10%, rgba(34, 211, 238, .18), transparent 60%), radial-gradient(700px 480px at 85% 85%, rgba(139, 92, 246, .2), transparent 60%); }
 html[data-theme="light"] .gate-backdrop { background-color: #f1ece1; background-image: radial-gradient(700px 420px at 20% 10%, #f7e1d4, transparent 60%); }
 .gate-card { width: min(400px, 100%); text-align: center; }

@@ -891,7 +891,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <p>{conversationSummary(e.summary)}</p>
               </article>
             ))}
-            {task && browserMode && presentation.active && <LiveActivity stage={statusText} detail={presentation.detail}/>}
+            {task && browserMode && presentation.active && <LiveActivity stage={statusText} detail={latest ? conversationSummary(latest.summary) : ""}/>}
             {task && !(browserMode && presentation.active) && (
               <div className="chat-working" role="status">
                 <Activity size={13} />
