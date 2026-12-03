@@ -737,6 +737,13 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <small className="step-hint">{done ? "已完成" : i === currentStep ? hint : hint}</small>
           </span>
         ))}
+        <section className="research-scope scope-inline" aria-label="本篇研究範圍">
+          <span className="scope-label" title={d.column === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"}><BookOpen size={14}/><strong>研究範圍</strong></span>
+          <fieldset disabled={!canEdit || busy}>
+            <div className="column-tabs" role="group" aria-label="選擇專欄">{["兩岸論壇", "國際瞭望"].map(column => <button key={column} aria-pressed={d.column === column} onClick={() => patch({column})}>{column}</button>)}</div>
+            <div className="period-options" role="group" aria-label="研究期間">{[7,14,30,90,180,365].map(days => <button key={days} aria-pressed={w.days === days} onClick={() => pw({days})}>{days}天</button>)}</div>
+          </fieldset>
+        </section>
         <div className="activity-marquee" aria-label="搜尋與證據跑馬燈">
           <button
             className="evidence-backup"
@@ -830,14 +837,6 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           style={layout.panelStyle("chat")}
           {...panelFocus("chat")}
         >
-          <section className="research-scope" aria-label="本篇研究範圍">
-            <div className="scope-label"><BookOpen size={14}/><strong>本篇研究範圍</strong></div>
-            <fieldset disabled={!canEdit || busy}>
-              <div className="column-tabs" role="group" aria-label="選擇專欄">{["兩岸論壇", "國際瞭望"].map(column => <button key={column} aria-pressed={d.column === column} onClick={() => patch({column})}>{column}</button>)}</div>
-              <div className="period-options" role="group" aria-label="研究期間">{[7,14,30,90,180,365].map(days => <button key={days} aria-pressed={w.days === days} onClick={() => pw({days})}>{days}天</button>)}</div>
-              <div className="scope-hint">{d.column === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"}<span>近 {w.days} 天</span></div>
-            </fieldset>
-          </section>
           <PanelTitle icon={MessageCircle} kicker="步驟 1 · 找題" title="主題對話" onReset={() => layout.resetPanel("chat")}>
             <button type="button" className="panel-reset" title={layout.chatFocused ? "還原三欄" : "放大對話區"} onClick={layout.toggleChatFocus}>{layout.chatFocused ? <Minimize2 size={14}/> : <Maximize2 size={14}/>}<span>{layout.chatFocused ? "還原" : "放大"}</span></button>
             <IconButton
@@ -868,6 +867,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                   《青年日報》〈{d.column}
                   〉。五個候選、一題推薦。先調整大綱，再寫全文。
                 </p>
+                <div className="chat-suggestions">
+                  {[`幫我找近 ${w.days} 天適合〈${d.column}〉的五個候選主題`, d.column === "兩岸論壇" ? "最近兩岸有哪些值得評論的政策變化？" : "最近國際局勢有哪些值得評論的新發展？", "我想寫國防與社會韌性，可以從哪些切角切入？"].map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => setCommand(t)}>{t}</button>)}
+                </div>
 
               </div>
             )}

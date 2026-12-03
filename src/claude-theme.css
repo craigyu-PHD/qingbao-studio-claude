@@ -489,3 +489,107 @@ html .studio.v9.workbench-continuous .chat-composer .send-button:disabled { opac
   html .studio.v9.workbench-continuous .chat-message { max-width: 96%; }
   .panel-reset span { display: none; }
 }
+
+/* 研究範圍併入上方步驟列（不佔用主題對話空間） */
+html .studio.v9.workbench-continuous .workflow-bar { flex-wrap: wrap; }
+html .studio.v9.workbench-continuous .research-scope.scope-inline { display: flex; align-items: center; gap: 10px; margin: 0; padding: 6px 10px; flex: none; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); box-shadow: var(--shadow-sm); transition: border-color .2s, box-shadow .2s; }
+html .studio.v9.workbench-continuous .research-scope.scope-inline:hover { border-color: color-mix(in srgb, var(--vermilion) 40%, var(--border)); box-shadow: var(--shadow-md); }
+html .studio.v9.workbench-continuous .scope-inline .scope-label { margin: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--vermilion); font-size: calc(12px * var(--ui-scale, 1)); white-space: nowrap; }
+html .studio.v9.workbench-continuous .scope-inline fieldset { display: flex; align-items: center; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+html .studio.v9.workbench-continuous .scope-inline .column-tabs, html .studio.v9.workbench-continuous .scope-inline .period-options { display: flex; gap: 3px; margin: 0; padding: 3px; border-radius: 11px; background: var(--inset); border: 1px solid var(--line); }
+html .studio.v9.workbench-continuous .scope-inline :is(.column-tabs, .period-options) button { flex: none; border: 0; background: transparent; padding: 4px 9px; border-radius: 8px; font-size: calc(12.5px * var(--ui-scale, 1)); white-space: nowrap; color: var(--muted); font-weight: 600; }
+html .studio.v9.workbench-continuous .scope-inline .period-options button { padding: 4px 7px; }
+html .studio.v9.workbench-continuous .workflow-bar .activity-marquee { flex: 1 1 260px; min-width: 200px; }
+@media (max-width: 900px) {
+  html .studio.v9.workbench-continuous .research-scope.scope-inline { flex: 1 1 100%; flex-wrap: wrap; }
+  html .studio.v9.workbench-continuous .scope-inline fieldset { flex-wrap: wrap; }
+}
+
+/* ===================== 第七版精修 ===================== */
+/* 背景：柔和網格＋光暈 */
+html .studio.v9.workbench-continuous:not([data-theme="dark"]) {
+  background:
+    radial-gradient(900px 480px at -5% -10%, rgba(59, 91, 253, .10), transparent 60%),
+    radial-gradient(800px 480px at 105% -5%, rgba(139, 92, 246, .10), transparent 58%),
+    radial-gradient(1000px 600px at 50% 120%, rgba(6, 182, 212, .07), transparent 60%),
+    radial-gradient(rgba(15, 23, 42, .06) 1px, transparent 1px) 0 0 / 22px 22px,
+    #f4f6fb;
+}
+/* 頂欄：品牌更醒目、工具按鈕統一高度與膠囊外觀 */
+html .studio.v9.workbench-continuous .topbar { min-height: 58px; padding: 8px 16px; gap: 12px; }
+html .studio.v9.workbench-continuous .brand { gap: 10px; }
+html .studio.v9.workbench-continuous .brand .brand-mark { width: 34px; height: 34px; border-radius: 11px; box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px color-mix(in srgb, var(--vermilion) 55%, transparent), 0 8px 18px -8px var(--vermilion); }
+html .studio.v9.workbench-continuous .brand strong { font-size: calc(18px * var(--ui-scale, 1)); background: linear-gradient(100deg, var(--text), var(--vermilion) 55%, var(--vermilion-2)); -webkit-background-clip: text; background-clip: text; color: transparent; animation: none; }
+html .studio.v9.workbench-continuous .version-dot { font-size: 11.5px; padding: 2px 9px; background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); color: var(--on-accent); }
+html .studio.v9.workbench-continuous .document-switch { height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+html .studio.v9.workbench-continuous .document-switch:hover { background: var(--inset); border-color: var(--border); }
+html .studio.v9.workbench-continuous .top-tools { gap: 6px; align-items: center; }
+html .studio.v9.workbench-continuous .top-tools > :is(button, .font-controls, .connection, .sync) { height: 34px; }
+html .studio.v9.workbench-continuous .top-tools > :is(.key-chip, .archive-chip, .lock-button, .overview-button, .restart-button, .icon-btn, .undo-restart) {
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  font-size: calc(13px * var(--ui-scale, 1)); font-weight: 650; box-shadow: var(--shadow-sm); transition: transform .15s var(--ease-out), border-color .15s, box-shadow .15s, color .15s;
+}
+html .studio.v9.workbench-continuous .top-tools > .icon-btn { width: 34px; padding: 0; justify-content: center; }
+html .studio.v9.workbench-continuous .top-tools > :is(.key-chip, .archive-chip, .lock-button, .overview-button, .restart-button, .icon-btn, .undo-restart):hover:not(:disabled) { transform: translateY(-1px); border-color: color-mix(in srgb, var(--vermilion) 50%, var(--border)); color: var(--vermilion); box-shadow: var(--shadow-md); }
+html .studio.v9.workbench-continuous .top-tools .font-controls { display: inline-flex; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); overflow: hidden; box-shadow: var(--shadow-sm); }
+html .studio.v9.workbench-continuous .top-tools .font-controls button { height: 100%; padding: 0 10px; border: 0; background: transparent; font-weight: 700; color: var(--text); }
+html .studio.v9.workbench-continuous .top-tools .font-controls button:hover:not(:disabled) { background: var(--accent-bg); color: var(--vermilion); }
+html .studio.v9.workbench-continuous .top-tools .font-controls button + button { border-left: 1px solid var(--line); }
+html .studio.v9.workbench-continuous .top-tools :is(.connection, .sync) { display: inline-flex; align-items: center; font-size: 12px; color: var(--muted); }
+html .studio.v9.workbench-continuous .top-tools > .btn { height: 34px; border-radius: 10px; padding: 0 14px; font-weight: 700; color: var(--on-accent) !important; border: 0 !important; background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)) !important; box-shadow: 0 10px 22px -12px var(--vermilion); }
+html .studio.v9.workbench-continuous .archive-chip.saved { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--border)); }
+html .studio.v9.workbench-continuous .archive-chip.auth { color: var(--amber); border-color: var(--amber); }
+
+/* 方塊：大圓角、標題列淡淡的漸層、移除頂端殘留色線 */
+html .studio.v9.workbench-continuous:not([data-theme="dark"]) .workspace-layout>.panel::before { display: none; }
+html .studio.v9.workbench-continuous .workspace-layout>.panel { border-radius: 20px; }
+html .studio.v9.workbench-continuous:not([data-theme="dark"]) .panel-title { background: linear-gradient(180deg, color-mix(in srgb, var(--accent-bg) 70%, #fff), #fff); border-bottom: 1px solid var(--line); }
+html .studio.v9.workbench-continuous .panel-foot, html .studio.v9.workbench-continuous .editor-footer { background: var(--inset); border-top: 1px solid var(--line); padding: 10px 14px; }
+html .studio.v9.workbench-continuous .panel-foot button, html .studio.v9.workbench-continuous .start-draft-button { border-radius: 10px; padding: 6px 12px; font-weight: 700; }
+html .studio.v9.workbench-continuous .panel-foot button:not(.start-draft-button) { color: var(--vermilion); background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--vermilion) 30%, transparent); }
+html .studio.v9.workbench-continuous .count-pill, html .studio.v9.workbench-continuous .word-count { padding: 3px 9px; border-radius: 999px; background: var(--accent-bg); color: var(--vermilion); font-weight: 700; font-size: 12px; }
+
+/* 大綱空白狀態 */
+html .studio.v9.workbench-continuous .planning-welcome { text-align: center; padding: 26px 20px !important; background: linear-gradient(160deg, var(--accent-bg), var(--panel) 70%) !important; }
+html .studio.v9.workbench-continuous .planning-welcome > svg { width: 52px; height: 52px; padding: 13px; border-radius: 16px; color: var(--on-accent); background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); box-shadow: 0 12px 26px -12px var(--vermilion); box-sizing: border-box; }
+html .studio.v9.workbench-continuous .planning-welcome b { display: block; font-size: calc(17px * var(--ui-scale, 1)); margin: 12px 0 6px; }
+html .studio.v9.workbench-continuous .planning-welcome > div { justify-content: center; }
+html .studio.v9.workbench-continuous .planning-welcome > div span { padding: 3px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--border); }
+html .studio.v9.workbench-continuous .stream-empty { color: var(--muted); }
+
+/* 主題對話空白時的建議問題 */
+.chat-suggestions { display: flex; flex-direction: column; gap: 8px; margin: 18px auto 0; max-width: 420px; }
+.chat-suggestions button { text-align: left; padding: 11px 14px; border-radius: 14px; border: 1.5px solid var(--border); background: var(--panel); color: var(--text); font-size: calc(14px * var(--ui-scale, 1)); line-height: 1.5; box-shadow: var(--shadow-sm); transition: transform .15s var(--ease-out), border-color .15s, box-shadow .15s, color .15s; }
+.chat-suggestions button::before { content: "✦"; margin-right: 8px; color: var(--vermilion); }
+.chat-suggestions button:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--vermilion); color: var(--vermilion); box-shadow: var(--shadow-md); }
+
+/* 正文：像一張紙，段落欄位平時無框，滑過／輸入時才顯示 */
+html .studio.v9.workbench-continuous:not([data-theme="dark"]) .paper-viewport[data-view="workspace"] { background: var(--inset); padding: 14px; }
+html .studio.v9.workbench-continuous:not([data-theme="dark"]) .manuscript-canvas[data-view="workspace"] .canvas-paper { border-radius: 16px; background: #fff; box-shadow: var(--shadow-md); border: 1px solid var(--line); }
+html .studio.v9.workbench-continuous .canvas-paragraph-input, html .studio.v9.workbench-continuous .canvas-title-input { border: 1px solid transparent !important; background: transparent !important; border-radius: 10px; padding: 8px 10px; resize: none; transition: background .15s, border-color .15s, box-shadow .15s; }
+html .studio.v9.workbench-continuous .canvas-paragraph-input:hover { background: var(--inset) !important; border-color: var(--line) !important; }
+html .studio.v9.workbench-continuous .canvas-paragraph-input:focus { background: var(--panel) !important; border-color: var(--vermilion) !important; box-shadow: var(--ring), inset 3px 0 0 var(--vermilion) !important; }
+html .studio.v9.workbench-continuous .canvas-paragraph-input::placeholder { color: #b6bccb; }
+html .studio.v9.workbench-continuous .canvas-title { font-weight: 800; letter-spacing: .04em; }
+html .studio.v9.workbench-continuous .paper-controls { background: transparent; border-bottom: 1px solid var(--line); }
+html .studio.v9.workbench-continuous .view-choice { border-radius: 10px; padding: 3px; background: var(--inset); border: 1px solid var(--line); }
+html .studio.v9.workbench-continuous .view-choice button { border-radius: 8px; border: 0; }
+html .studio.v9.workbench-continuous .view-choice button[aria-pressed="true"], html .studio.v9.workbench-continuous .view-choice button.active { background: var(--panel); color: var(--vermilion); box-shadow: var(--shadow-sm); font-weight: 700; }
+
+/* 進度與跑馬燈：膠囊狀態列 */
+html .studio.v9.workbench-continuous .workflow-bar .activity-marquee { min-height: 34px; box-shadow: var(--shadow-sm); }
+html .studio.v9.workbench-continuous .workflow-bar :is(.evidence-backup, .reset-layout) { border-radius: 8px; padding: 3px 9px; border: 1px solid var(--border); background: var(--panel); }
+html .studio.v9.workbench-continuous ::-webkit-scrollbar { width: 9px; height: 9px; }
+html .studio.v9.workbench-continuous ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, .25); border-radius: 9px; border: 2px solid transparent; background-clip: padding-box; }
+html .studio.v9.workbench-continuous ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--vermilion) 55%, transparent); }
+html .studio.v9.workbench-continuous .panel-title { border-top: 0 !important; }
+@media (max-width: 760px) {
+  html .studio.v9.workbench-continuous .topbar { flex-wrap: wrap; row-gap: 8px; }
+  html .studio.v9.workbench-continuous .top-tools { flex: 1 1 100%; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  html .studio.v9.workbench-continuous .top-tools::-webkit-scrollbar { display: none; }
+  html .studio.v9.workbench-continuous .top-tools > * { flex: none; }
+  html .studio.v9.workbench-continuous .top-tools :is(.connection, .sync) { display: none; }
+  html .studio.v9.workbench-continuous .research-scope.scope-inline { padding: 6px 8px; gap: 6px; }
+  html .studio.v9.workbench-continuous .scope-inline fieldset { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  html .studio.v9.workbench-continuous .scope-inline .scope-label strong { display: none; }
+}
