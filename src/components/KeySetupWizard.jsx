@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { KeyRound, ShieldCheck, Sparkles, Check, ClipboardPaste, ExternalLink, Loader2, X, ArrowRight, ArrowLeft, Gauge } from "lucide-react";
 import { listModels, saveProviders } from "../lib/host-bridge.mjs";
 
@@ -94,7 +95,8 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
   const stepNames = mode === "models" ? ["選擇模型與強度"] : ["貼上金鑰", "選擇模型與強度", "設定 PIN 碼"];
   const visibleStep = mode === "models" ? 1 : Math.min(step, 3);
 
-  return (
+  // 以 portal 掛到 body，避免被工作台的工具列或卡片疊層蓋住（手機版尤其明顯）。
+  return createPortal(
     <div className="wizard-backdrop" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
       <div className="wizard-card">
         <div className="wizard-glow" aria-hidden="true"/>
@@ -185,6 +187,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
           <button type="button" className="wizard-primary" onClick={onClose}>開始使用<ArrowRight size={16}/></button>
         </section>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
