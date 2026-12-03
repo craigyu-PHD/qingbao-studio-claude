@@ -593,3 +593,185 @@ html .studio.v9.workbench-continuous .panel-title { border-top: 0 !important; }
   html .studio.v9.workbench-continuous .scope-inline fieldset { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   html .studio.v9.workbench-continuous .scope-inline .scope-label strong { display: none; }
 }
+
+/* ===== 第八版：配色選單（九組強調色＋五種底色）＝技能 37「前後台都提供多組配色讓委託人自選」 ===== */
+html[data-accent="ocean"] .studio.v9.workbench-continuous { --vermilion: #0284c7; --vermilion-2: #06b6d4; --gold: #6366f1; --on-accent: #fff; --accent: #0284c7; --control-accent: #0284c7; --section-color: #0284c7; --accent-bg: color-mix(in srgb, #0284c7 10%, #fff); --accent-soft: color-mix(in srgb, #0284c7 8%, #fff); --ring: 0 0 0 3px rgba(2, 132, 199, 0.2); }
+html[data-accent="ocean"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #38bdf8; --vermilion-2: #22d3ee; --gold: #818cf8; --on-accent: #04121c; --accent: #38bdf8; --control-accent: #38bdf8; --section-color: #38bdf8; --accent-bg: rgba(56, 189, 248, 0.13); --accent-soft: rgba(56, 189, 248, 0.1); --ring: 0 0 0 3px rgba(56, 189, 248, 0.24); --glow: 0 0 0 1px rgba(56, 189, 248, 0.14), 0 24px 60px -30px rgba(56, 189, 248, 0.38); }
+html[data-accent="ocean"] .wizard-backdrop { --wz-a: #0284c7; --wz-b: #06b6d4; --wz-c: #6366f1; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #0284c7 10%, #fff); --wz-ring: rgba(2, 132, 199, 0.2); --wz-halo: rgba(2, 132, 199, 0.16); }
+html[data-accent="ocean"][data-theme="dark"] .wizard-backdrop { --wz-a: #38bdf8; --wz-b: #22d3ee; --wz-c: #818cf8; --wz-on: #04121c; --wz-accent-bg: rgba(56, 189, 248, 0.13); --wz-ring: rgba(56, 189, 248, 0.22); --wz-halo: rgba(56, 189, 248, 0.2); }
+html[data-accent="emerald"] .studio.v9.workbench-continuous { --vermilion: #059669; --vermilion-2: #0d9488; --gold: #0284c7; --on-accent: #fff; --accent: #059669; --control-accent: #059669; --section-color: #059669; --accent-bg: color-mix(in srgb, #059669 10%, #fff); --accent-soft: color-mix(in srgb, #059669 8%, #fff); --ring: 0 0 0 3px rgba(5, 150, 105, 0.2); }
+html[data-accent="emerald"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #34d399; --vermilion-2: #2dd4bf; --gold: #38bdf8; --on-accent: #03140e; --accent: #34d399; --control-accent: #34d399; --section-color: #34d399; --accent-bg: rgba(52, 211, 153, 0.13); --accent-soft: rgba(52, 211, 153, 0.1); --ring: 0 0 0 3px rgba(52, 211, 153, 0.24); --glow: 0 0 0 1px rgba(52, 211, 153, 0.14), 0 24px 60px -30px rgba(52, 211, 153, 0.38); }
+html[data-accent="emerald"] .wizard-backdrop { --wz-a: #059669; --wz-b: #0d9488; --wz-c: #0284c7; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #059669 10%, #fff); --wz-ring: rgba(5, 150, 105, 0.2); --wz-halo: rgba(5, 150, 105, 0.16); }
+html[data-accent="emerald"][data-theme="dark"] .wizard-backdrop { --wz-a: #34d399; --wz-b: #2dd4bf; --wz-c: #38bdf8; --wz-on: #03140e; --wz-accent-bg: rgba(52, 211, 153, 0.13); --wz-ring: rgba(52, 211, 153, 0.22); --wz-halo: rgba(52, 211, 153, 0.2); }
+html[data-accent="forest"] .studio.v9.workbench-continuous { --vermilion: #166534; --vermilion-2: #b45309; --gold: #0f766e; --on-accent: #fff; --accent: #166534; --control-accent: #166534; --section-color: #166534; --accent-bg: color-mix(in srgb, #166534 10%, #fff); --accent-soft: color-mix(in srgb, #166534 8%, #fff); --ring: 0 0 0 3px rgba(22, 101, 52, 0.2); }
+html[data-accent="forest"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #4ade80; --vermilion-2: #facc15; --gold: #2dd4bf; --on-accent: #06140a; --accent: #4ade80; --control-accent: #4ade80; --section-color: #4ade80; --accent-bg: rgba(74, 222, 128, 0.13); --accent-soft: rgba(74, 222, 128, 0.1); --ring: 0 0 0 3px rgba(74, 222, 128, 0.24); --glow: 0 0 0 1px rgba(74, 222, 128, 0.14), 0 24px 60px -30px rgba(74, 222, 128, 0.38); }
+html[data-accent="forest"] .wizard-backdrop { --wz-a: #166534; --wz-b: #b45309; --wz-c: #0f766e; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #166534 10%, #fff); --wz-ring: rgba(22, 101, 52, 0.2); --wz-halo: rgba(22, 101, 52, 0.16); }
+html[data-accent="forest"][data-theme="dark"] .wizard-backdrop { --wz-a: #4ade80; --wz-b: #facc15; --wz-c: #2dd4bf; --wz-on: #06140a; --wz-accent-bg: rgba(74, 222, 128, 0.13); --wz-ring: rgba(74, 222, 128, 0.22); --wz-halo: rgba(74, 222, 128, 0.2); }
+html[data-accent="amber"] .studio.v9.workbench-continuous { --vermilion: #c2620a; --vermilion-2: #e11d48; --gold: #ca8a04; --on-accent: #fff; --accent: #c2620a; --control-accent: #c2620a; --section-color: #c2620a; --accent-bg: color-mix(in srgb, #c2620a 10%, #fff); --accent-soft: color-mix(in srgb, #c2620a 8%, #fff); --ring: 0 0 0 3px rgba(194, 98, 10, 0.2); }
+html[data-accent="amber"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #fbbf24; --vermilion-2: #fb923c; --gold: #f472b6; --on-accent: #1a0f02; --accent: #fbbf24; --control-accent: #fbbf24; --section-color: #fbbf24; --accent-bg: rgba(251, 191, 36, 0.13); --accent-soft: rgba(251, 191, 36, 0.1); --ring: 0 0 0 3px rgba(251, 191, 36, 0.24); --glow: 0 0 0 1px rgba(251, 191, 36, 0.14), 0 24px 60px -30px rgba(251, 191, 36, 0.38); }
+html[data-accent="amber"] .wizard-backdrop { --wz-a: #c2620a; --wz-b: #e11d48; --wz-c: #ca8a04; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #c2620a 10%, #fff); --wz-ring: rgba(194, 98, 10, 0.2); --wz-halo: rgba(194, 98, 10, 0.16); }
+html[data-accent="amber"][data-theme="dark"] .wizard-backdrop { --wz-a: #fbbf24; --wz-b: #fb923c; --wz-c: #f472b6; --wz-on: #1a0f02; --wz-accent-bg: rgba(251, 191, 36, 0.13); --wz-ring: rgba(251, 191, 36, 0.22); --wz-halo: rgba(251, 191, 36, 0.2); }
+html[data-accent="crimson"] .studio.v9.workbench-continuous { --vermilion: #c2410c; --vermilion-2: #b91c1c; --gold: #a16207; --on-accent: #fff; --accent: #c2410c; --control-accent: #c2410c; --section-color: #c2410c; --accent-bg: color-mix(in srgb, #c2410c 10%, #fff); --accent-soft: color-mix(in srgb, #c2410c 8%, #fff); --ring: 0 0 0 3px rgba(194, 65, 12, 0.2); }
+html[data-accent="crimson"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #fb923c; --vermilion-2: #f87171; --gold: #fbbf24; --on-accent: #1a0802; --accent: #fb923c; --control-accent: #fb923c; --section-color: #fb923c; --accent-bg: rgba(251, 146, 60, 0.13); --accent-soft: rgba(251, 146, 60, 0.1); --ring: 0 0 0 3px rgba(251, 146, 60, 0.24); --glow: 0 0 0 1px rgba(251, 146, 60, 0.14), 0 24px 60px -30px rgba(251, 146, 60, 0.38); }
+html[data-accent="crimson"] .wizard-backdrop { --wz-a: #c2410c; --wz-b: #b91c1c; --wz-c: #a16207; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #c2410c 10%, #fff); --wz-ring: rgba(194, 65, 12, 0.2); --wz-halo: rgba(194, 65, 12, 0.16); }
+html[data-accent="crimson"][data-theme="dark"] .wizard-backdrop { --wz-a: #fb923c; --wz-b: #f87171; --wz-c: #fbbf24; --wz-on: #1a0802; --wz-accent-bg: rgba(251, 146, 60, 0.13); --wz-ring: rgba(251, 146, 60, 0.22); --wz-halo: rgba(251, 146, 60, 0.2); }
+html[data-accent="rose"] .studio.v9.workbench-continuous { --vermilion: #e11d48; --vermilion-2: #c026d3; --gold: #f97316; --on-accent: #fff; --accent: #e11d48; --control-accent: #e11d48; --section-color: #e11d48; --accent-bg: color-mix(in srgb, #e11d48 10%, #fff); --accent-soft: color-mix(in srgb, #e11d48 8%, #fff); --ring: 0 0 0 3px rgba(225, 29, 72, 0.2); }
+html[data-accent="rose"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #fb7185; --vermilion-2: #f472b6; --gold: #fdba74; --on-accent: #1c0610; --accent: #fb7185; --control-accent: #fb7185; --section-color: #fb7185; --accent-bg: rgba(251, 113, 133, 0.13); --accent-soft: rgba(251, 113, 133, 0.1); --ring: 0 0 0 3px rgba(251, 113, 133, 0.24); --glow: 0 0 0 1px rgba(251, 113, 133, 0.14), 0 24px 60px -30px rgba(251, 113, 133, 0.38); }
+html[data-accent="rose"] .wizard-backdrop { --wz-a: #e11d48; --wz-b: #c026d3; --wz-c: #f97316; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #e11d48 10%, #fff); --wz-ring: rgba(225, 29, 72, 0.2); --wz-halo: rgba(225, 29, 72, 0.16); }
+html[data-accent="rose"][data-theme="dark"] .wizard-backdrop { --wz-a: #fb7185; --wz-b: #f472b6; --wz-c: #fdba74; --wz-on: #1c0610; --wz-accent-bg: rgba(251, 113, 133, 0.13); --wz-ring: rgba(251, 113, 133, 0.22); --wz-halo: rgba(251, 113, 133, 0.2); }
+html[data-accent="violet"] .studio.v9.workbench-continuous { --vermilion: #7c3aed; --vermilion-2: #c026d3; --gold: #4f46e5; --on-accent: #fff; --accent: #7c3aed; --control-accent: #7c3aed; --section-color: #7c3aed; --accent-bg: color-mix(in srgb, #7c3aed 10%, #fff); --accent-soft: color-mix(in srgb, #7c3aed 8%, #fff); --ring: 0 0 0 3px rgba(124, 58, 237, 0.2); }
+html[data-accent="violet"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #a78bfa; --vermilion-2: #e879f9; --gold: #818cf8; --on-accent: #12061c; --accent: #a78bfa; --control-accent: #a78bfa; --section-color: #a78bfa; --accent-bg: rgba(167, 139, 250, 0.13); --accent-soft: rgba(167, 139, 250, 0.1); --ring: 0 0 0 3px rgba(167, 139, 250, 0.24); --glow: 0 0 0 1px rgba(167, 139, 250, 0.14), 0 24px 60px -30px rgba(167, 139, 250, 0.38); }
+html[data-accent="violet"] .wizard-backdrop { --wz-a: #7c3aed; --wz-b: #c026d3; --wz-c: #4f46e5; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #7c3aed 10%, #fff); --wz-ring: rgba(124, 58, 237, 0.2); --wz-halo: rgba(124, 58, 237, 0.16); }
+html[data-accent="violet"][data-theme="dark"] .wizard-backdrop { --wz-a: #a78bfa; --wz-b: #e879f9; --wz-c: #818cf8; --wz-on: #12061c; --wz-accent-bg: rgba(167, 139, 250, 0.13); --wz-ring: rgba(167, 139, 250, 0.22); --wz-halo: rgba(167, 139, 250, 0.2); }
+html[data-accent="graphite"] .studio.v9.workbench-continuous { --vermilion: #334155; --vermilion-2: #64748b; --gold: #0f766e; --on-accent: #fff; --accent: #334155; --control-accent: #334155; --section-color: #334155; --accent-bg: color-mix(in srgb, #334155 10%, #fff); --accent-soft: color-mix(in srgb, #334155 8%, #fff); --ring: 0 0 0 3px rgba(51, 65, 85, 0.2); }
+html[data-accent="graphite"] .studio.v9.workbench-continuous[data-theme="dark"] { --vermilion: #cbd5e1; --vermilion-2: #94a3b8; --gold: #5eead4; --on-accent: #0b1020; --accent: #cbd5e1; --control-accent: #cbd5e1; --section-color: #cbd5e1; --accent-bg: rgba(203, 213, 225, 0.13); --accent-soft: rgba(203, 213, 225, 0.1); --ring: 0 0 0 3px rgba(203, 213, 225, 0.24); --glow: 0 0 0 1px rgba(203, 213, 225, 0.14), 0 24px 60px -30px rgba(203, 213, 225, 0.38); }
+html[data-accent="graphite"] .wizard-backdrop { --wz-a: #334155; --wz-b: #64748b; --wz-c: #0f766e; --wz-on: #fff; --wz-accent-bg: color-mix(in srgb, #334155 10%, #fff); --wz-ring: rgba(51, 65, 85, 0.2); --wz-halo: rgba(51, 65, 85, 0.16); }
+html[data-accent="graphite"][data-theme="dark"] .wizard-backdrop { --wz-a: #cbd5e1; --wz-b: #94a3b8; --wz-c: #5eead4; --wz-on: #0b1020; --wz-accent-bg: rgba(203, 213, 225, 0.13); --wz-ring: rgba(203, 213, 225, 0.22); --wz-halo: rgba(203, 213, 225, 0.2); }
+
+/* 底色：米白紙張、霧藍（明亮）；墨黑（暗黑） */
+html[data-surface="paper"] .studio.v9.workbench-continuous:not([data-theme="dark"]) { --bg: #f3eee4; --panel: #fffdf8; --inset: #f8f3ea; --surface: #f8f3ea; --border: #e6ddcc; --line: #ece4d6; --text: #1f1a14; --ink: #1f1a14; --muted: #6b6256; --subtle: #998f80; }
+html[data-surface="mist"] .studio.v9.workbench-continuous:not([data-theme="dark"]) { --bg: #e8edf5; --panel: #f9fbfe; --inset: #eef2f8; --surface: #eef2f8; --border: #d8e0ec; --line: #dfe6f0; }
+html[data-surface="ink"] .studio.v9.workbench-continuous[data-theme="dark"] { --bg: #000; --panel: rgba(16, 16, 18, .9); --inset: rgba(255, 255, 255, .045); --surface: rgba(255, 255, 255, .05); --border: rgba(255, 255, 255, .11); --line: rgba(255, 255, 255, .08); --text: #f2f2f3; --muted: #a1a1aa; --subtle: #71717a; }
+html[data-surface="paper"]:not([data-theme="dark"]) .wizard-backdrop { --wz-card: #fffdf8; --wz-soft: #f6f1e7; --wz-line: #e6ddcc; --wz-field: #fffdf8; }
+html[data-surface="ink"][data-theme="dark"] .wizard-backdrop { --wz-card: rgba(14, 14, 16, .96); }
+
+/* 整頁底：依強調色變化的柔光（取代寫死的藍色） */
+html .studio.v9.workbench-continuous.workbench-continuous {
+  background:
+    radial-gradient(1100px 460px at 0% -10%, color-mix(in srgb, var(--vermilion) 9%, transparent), transparent 60%),
+    radial-gradient(900px 460px at 100% 0%, color-mix(in srgb, var(--vermilion-2) 8%, transparent), transparent 55%),
+    var(--bg);
+}
+
+/* 技能 37「極光漸層」＋「顆粒質感」：三團模糊色塊緩慢漂移（只動 transform），疊一層極淡雜訊 */
+.studio .aurora { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.studio .aurora i { position: absolute; width: 46vw; height: 46vw; border-radius: 50%; filter: blur(90px); opacity: .16; will-change: transform; }
+.studio .aurora i:nth-child(1) { left: -12vw; top: -18vw; background: var(--vermilion); animation: qb-drift-a 26s ease-in-out infinite alternate; }
+.studio .aurora i:nth-child(2) { right: -14vw; top: -10vw; background: var(--vermilion-2); animation: qb-drift-b 32s ease-in-out infinite alternate; }
+.studio .aurora i:nth-child(3) { left: 30vw; bottom: -30vw; background: var(--gold); opacity: .1; animation: qb-drift-c 38s ease-in-out infinite alternate; }
+.studio[data-theme="dark"] .aurora i { opacity: .22; }
+.studio .aurora::after { content: ""; position: absolute; inset: 0; opacity: .05; mix-blend-mode: multiply; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.studio[data-theme="dark"] .aurora::after { mix-blend-mode: screen; opacity: .035; }
+@keyframes qb-drift-a { to { transform: translate3d(14vw, 8vw, 0) scale(1.15); } }
+@keyframes qb-drift-b { to { transform: translate3d(-12vw, 10vw, 0) scale(.9); } }
+@keyframes qb-drift-c { to { transform: translate3d(10vw, -8vw, 0) scale(1.1); } }
+.studio.motion-off .aurora i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .studio .aurora i { animation: none; } }
+html .studio.v9.workbench-continuous { isolation: isolate; }
+
+/* 頂欄：毛玻璃＋配色、收合按鈕 */
+html .studio.v9.workbench-continuous .topbar { background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%); }
+html .studio.v9.workbench-continuous .brand strong { background: linear-gradient(90deg, var(--vermilion), var(--vermilion-2), var(--gold), var(--vermilion)); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: qb-flow-text 12s linear infinite; }
+@keyframes qb-flow-text { to { background-position: 300% 0; } }
+.studio.motion-off .brand strong { animation: none; }
+:is(.appearance-trigger, .collapse-top) { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 13px; font-weight: 650; white-space: nowrap; cursor: pointer; transition: transform .15s var(--ease-out), border-color .15s, color .15s, box-shadow .2s; }
+:is(.appearance-trigger, .collapse-top):hover { border-color: var(--vermilion); color: var(--vermilion); transform: translateY(-1px); box-shadow: var(--shadow-md); }
+:is(.appearance-trigger, .collapse-top):active { transform: scale(.97); }
+.appearance { position: relative; }
+.appearance-trigger i { width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--border); }
+.appearance-pop { --panel: #fff; --border: #e3e7f0; --text: #0f172a; --muted: #5b6477; --inset: #f3f5fa; --vermilion: #3b5bfd; --accent-bg: color-mix(in srgb, var(--vermilion) 10%, #fff); --ease-out: cubic-bezier(.23, 1, .32, 1); font-family: "Inter", "Noto Sans TC", -apple-system, "PingFang TC", sans-serif; color: var(--text);
+  position: fixed; z-index: 200; width: 300px; padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 30px 60px -24px rgba(15, 23, 42, .35), var(--shadow-md); transform-origin: top right; animation: qb-pop .18s var(--ease-out) both; }
+html[data-theme="dark"] .appearance-pop { --vermilion: #22d3ee; --panel: #0e1424; --border: rgba(148, 170, 210, .2); --text: #e7edf8; --muted: #9aa8c0; --inset: rgba(255, 255, 255, .06); --accent-bg: rgba(255, 255, 255, .08); background: #0e1424; }
+html[data-theme="dark"][data-surface="ink"] .appearance-pop { background: #111113; }
+@keyframes qb-pop { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+.appearance-pop > b { display: block; font-size: 12px; font-weight: 750; letter-spacing: .06em; color: var(--muted); margin: 2px 0 8px; }
+.appearance-pop > b + div { margin-bottom: 12px; }
+.surface-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.surface-grid button, .accent-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 2px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text); font-size: 11.5px; font-weight: 600; cursor: pointer; position: relative; }
+.surface-grid button:hover, .accent-grid button:hover { background: var(--inset); }
+.surface-grid button[aria-pressed="true"], .accent-grid button[aria-pressed="true"] { border-color: var(--vermilion); background: var(--accent-bg); }
+.surface-grid button > svg { position: absolute; top: 4px; right: 4px; color: var(--vermilion); }
+.surface-swatch { width: 38px; height: 28px; border-radius: 8px; border: 1px solid rgba(127, 127, 127, .35); display: grid; place-items: end center; padding: 4px; }
+.surface-swatch em { width: 100%; height: 11px; border-radius: 3px; }
+.accent-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.accent-grid button > span { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .5); transition: transform .15s var(--ease-out); }
+.accent-grid button:hover > span { transform: scale(1.1); }
+
+/* 收合：步驟列與研究範圍以 0fr↔1fr 平滑收起（技能 37「平滑手風琴」） */
+.workflow-shell { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .3s var(--ease-out), opacity .25s; }
+.workflow-shell > div { min-height: 0; overflow: hidden; }
+.workflow-shell[data-collapsed="true"] { grid-template-rows: 0fr; opacity: 0; }
+.studio.motion-off .workflow-shell { transition: none; }
+
+/* 跑馬燈獨立成一整列，任務執行時計時與停止鍵不再擠壓搜尋通知 */
+html .studio.v9.workbench-continuous .activity-row { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; min-width: 0; }
+html .studio.v9.workbench-continuous[data-top="collapsed"] .activity-row { padding-top: 8px; }
+html .studio.v9.workbench-continuous .activity-row .activity-marquee { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0 6px 0 4px; height: 36px; min-height: 36px; border-radius: 12px; border: 1px solid var(--border); border-left: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 80%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--shadow-sm); overflow: hidden; }
+html .studio.v9.workbench-continuous .activity-row .activity-marquee > strong { flex: 0 1 auto; max-width: 34%; font-size: 12.5px; color: var(--vermilion); }
+html .studio.v9.workbench-continuous .activity-row .marquee-window { flex: 1 1 0; min-width: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
+html .studio.v9.workbench-continuous .activity-row .marquee-track { font-size: 12.5px; }
+html .studio.v9.workbench-continuous .activity-row :is(.evidence-backup, .reset-layout) { flex: none; height: 28px; padding: 0 10px !important; border-radius: 9px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 12px !important; font-weight: 650; white-space: nowrap; }
+html .studio.v9.workbench-continuous .activity-row .elapsed-time { flex: none; font: 650 12px ui-monospace, Menlo, monospace; color: var(--muted); }
+html .studio.v9.workbench-continuous .activity-row .activity-marquee > :is(button, .icon-button):last-child { flex: none; }
+.mini-steps { display: inline-flex; gap: 4px; flex: none; }
+.mini-steps b { height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--muted); background: var(--panel); border: 1px solid var(--border); white-space: nowrap; }
+.mini-steps b[data-state="current"] { color: var(--on-accent); background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); border-color: transparent; }
+.mini-steps b[data-state="done"] { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, var(--border)); }
+
+/* 步驟卡：技能 37「聚光燈游標」＋目前步驟「流動漸層邊框」 */
+@property --qb-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+html .studio.v9.workbench-continuous .workflow-bar>span.workflow-step:not(.current):hover { opacity: 1; transform: translateY(-2px); border-color: color-mix(in srgb, var(--vermilion) 45%, var(--border)) !important; background: radial-gradient(180px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--vermilion) 12%, transparent), transparent 70%), var(--panel) !important; box-shadow: var(--shadow-md); }
+html .studio.v9.workbench-continuous .workflow-bar>span.workflow-step.current { position: relative; isolation: isolate; }
+html .studio.v9.workbench-continuous .workflow-bar>span.workflow-step.current::after { content: "" !important; display: block !important; position: absolute; inset: -2px; border-radius: 16px; z-index: -1; padding: 2px; background: conic-gradient(from var(--qb-angle), var(--vermilion), var(--gold), var(--vermilion-2), var(--vermilion)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: qb-spin 4s linear infinite; }
+@keyframes qb-spin { to { --qb-angle: 360deg; } }
+.studio.motion-off .workflow-step.current::after { animation: none !important; }
+
+/* 主要按鈕：技能 37「掃光按鈕」 */
+html .studio.v9.workbench-continuous :is(.btn-primary, .start-draft-button, .chat-composer button[type="submit"], .topbar .top-tools > button:last-child) { position: relative; overflow: hidden; }
+html .studio.v9.workbench-continuous :is(.btn-primary, .start-draft-button, .chat-composer button[type="submit"], .topbar .top-tools > button:last-child)::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, .45) 50%, transparent 70%); transform: translateX(-120%); transition: transform .6s var(--ease-out); pointer-events: none; }
+html .studio.v9.workbench-continuous :is(.btn-primary, .start-draft-button, .chat-composer button[type="submit"], .topbar .top-tools > button:last-child):hover::after { transform: translateX(120%); }
+
+/* 輸入框聚焦：流動漸層邊框 */
+html .studio.v9.workbench-continuous .chat-composer { position: relative; isolation: isolate; }
+html .studio.v9.workbench-continuous .chat-composer:focus-within { border-color: transparent; }
+html .studio.v9.workbench-continuous .chat-composer:focus-within::before { content: ""; position: absolute; inset: -1.5px; border-radius: 20px; padding: 1.5px; z-index: -1; background: conic-gradient(from var(--qb-angle), var(--vermilion), var(--gold), var(--vermilion-2), var(--vermilion)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: qb-spin 5s linear infinite; }
+
+/* 方塊：玻璃感與懸停聚光（只在標題列，避免蓋住內容） */
+html .studio.v9.workbench-continuous .workspace-layout>.panel .panel-title { background: radial-gradient(360px circle at var(--mx, 30%) -40%, color-mix(in srgb, var(--vermilion) 10%, transparent), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--vermilion) 4%, transparent), transparent); }
+
+/* 對話更緊湊：訊息間距、氣泡內距、行高都縮小，一屏看到更多上下文 */
+html .studio.v9.workbench-continuous .chat-feed { gap: 6px; padding: 10px 12px 8px; }
+html .studio.v9.workbench-continuous .chat-message { max-width: 92%; }
+html .studio.v9.workbench-continuous .chat-message > div { margin-bottom: 2px; }
+html .studio.v9.workbench-continuous .chat-message > p { padding: 7px 12px; border-radius: 14px; line-height: 1.6; font-size: calc(14.5px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .chat-message.assistant, html .studio.v9.workbench-continuous .chat-message.work-event { padding-left: 32px !important; }
+html .studio.v9.workbench-continuous .chat-message:is(.assistant, .work-event)::before { width: 24px; height: 24px; top: 16px; font-size: 10px; }
+html .studio.v9.workbench-continuous .chat-message + .chat-message.user, html .studio.v9.workbench-continuous .chat-message.user + .chat-message { margin-top: 4px; }
+html .studio.v9.workbench-continuous .chat-message.work-event > p { padding: 5px 10px; font-size: calc(13px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .chat-composer { margin: 6px 10px 10px; }
+
+/* 即時面板：不再用模糊淡入（避免看起來被蓋住），步驟清單加高、最新一則固定可見 */
+.live-activity, .live-steps li { animation: qb-rise .25s var(--ease-out, ease) both !important; }
+@keyframes qb-rise { from { opacity: 0; transform: translateY(4px); } }
+html .studio.v9.workbench-continuous .live-activity { padding: 10px 12px; }
+.live-steps { max-height: min(46vh, 420px); }
+.live-tail { -webkit-mask-image: none; mask-image: none; max-height: 7em; overflow: auto; }
+
+/* 寬螢幕（≥1500px）：步驟卡加寬、對話字級略大 */
+@media (min-width: 1500px) {
+  html .studio.v9.workbench-continuous .workflow-bar>span.workflow-step { min-width: 170px; }
+}
+@media (max-width: 760px) {
+  html .studio.v9.workbench-continuous .activity-row { flex-wrap: nowrap; }
+  html .studio.v9.workbench-continuous .activity-row .reset-layout { display: none !important; }
+  html .studio.v9.workbench-continuous .activity-row .activity-marquee { flex: 1 1 100%; }
+  .appearance-trigger span, .collapse-top span { display: none; }
+  .appearance-pop { left: 12px; right: 12px !important; width: auto; }
+}
+
+html[data-accent="ocean"] .appearance-pop { --vermilion: #0284c7; }
+html[data-accent="emerald"] .appearance-pop { --vermilion: #059669; }
+html[data-accent="forest"] .appearance-pop { --vermilion: #166534; }
+html[data-accent="amber"] .appearance-pop { --vermilion: #c2620a; }
+html[data-accent="crimson"] .appearance-pop { --vermilion: #c2410c; }
+html[data-accent="rose"] .appearance-pop { --vermilion: #e11d48; }
+html[data-accent="violet"] .appearance-pop { --vermilion: #7c3aed; }
+html[data-accent="graphite"] .appearance-pop { --vermilion: #334155; }
+html[data-accent="ocean"][data-theme="dark"] .appearance-pop { --vermilion: #38bdf8; }
+html[data-accent="emerald"][data-theme="dark"] .appearance-pop { --vermilion: #34d399; }
+html[data-accent="forest"][data-theme="dark"] .appearance-pop { --vermilion: #4ade80; }
+html[data-accent="amber"][data-theme="dark"] .appearance-pop { --vermilion: #fbbf24; }
+html[data-accent="crimson"][data-theme="dark"] .appearance-pop { --vermilion: #fb923c; }
+html[data-accent="rose"][data-theme="dark"] .appearance-pop { --vermilion: #fb7185; }
+html[data-accent="violet"][data-theme="dark"] .appearance-pop { --vermilion: #a78bfa; }
+html[data-accent="graphite"][data-theme="dark"] .appearance-pop { --vermilion: #cbd5e1; }

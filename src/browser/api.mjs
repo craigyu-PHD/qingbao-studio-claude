@@ -48,6 +48,14 @@ export async function browserFetch(path, { method = "GET", body } = {}) {
     }
     if (method === "POST" && p === "/api/providers/lock") return reply(200, providers.lock());
     if (method === "POST" && p === "/api/providers/forget-device") return reply(200, await providers.forgetDevice());
+    if (method === "POST" && p === "/api/providers/models") {
+      // 有帶 key＝設定精靈驗證新金鑰；沒帶＝用已解鎖的金鑰查詢。
+      const key = typeof input.key === "string" && input.key.trim() ? input.key.trim() : providers.credentials("claude").key;
+      if (!key) throw new WorkspaceError("請先輸入 PIN 解鎖，或在設定精靈貼上金鑰。", 400);
+      if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) throw new WorkspaceError("這看起來不是 Anthropic API 金鑰：應以 sk-ant- 開頭，請整串複製貼上。", 400);
+      try { return reply(200, { models: await listClaudeModels(key) }); }
+      catch (e) { throw new WorkspaceError(e.status === 401 ? "金鑰無效：Anthropic 不接受這把金鑰，請確認整串都有複製到。" : e.message, 400); }
+    }
     let m;
     if (method === "POST" && (m = p.match(/^\/api\/providers\/([^/]+)\/test$/))) {
       const result = await testProviderConnection(providers, decodeURIComponent(m[1]), { timeoutMs: 20000 });

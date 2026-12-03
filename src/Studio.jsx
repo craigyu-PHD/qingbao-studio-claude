@@ -32,7 +32,10 @@ import {
   RotateCcw,
   Maximize2,
   Minimize2,
+  ChevronsUp,
+  ChevronsDown,
 } from "lucide-react";
+import AppearanceMenu, { useAppearance } from "./components/AppearanceMenu.jsx";
 import {
   defaultResearchRequest,
   conversationSummary,
@@ -313,6 +316,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         return 1;
       }
     });
+  const appearance = useAppearance();
+  const [topCollapsed, setTopCollapsed] = useState(() => { try { return localStorage.getItem("qingbao-top-collapsed-v1") === "1"; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem("qingbao-top-collapsed-v1", topCollapsed ? "1" : "0"); } catch {} }, [topCollapsed]);
   useGuestQuotaRefresh({ guest, ready: state.ready, identityId: identity?.id, job: state.job, refreshSession, onError: setNotice });
   useEffect(() => {
     try {
@@ -617,6 +623,16 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       className={"studio v9 workbench-continuous " + (motion ? "motion-on" : "motion-off") + (fontScale >= 1.3 ? " large-type" : "")}
       style={{ "--ui-scale": fontScale }}
       data-theme={theme}
+      data-accent={appearance.accent}
+      data-surface={appearance.surface}
+      data-top={topCollapsed ? "collapsed" : "open"}
+      onPointerMove={(e) => {
+        const panel = e.target.closest?.(".workspace-layout > .panel, .workflow-step");
+        if (!panel) return;
+        const r = panel.getBoundingClientRect();
+        panel.style.setProperty("--mx", `${e.clientX - r.left}px`);
+        panel.style.setProperty("--my", `${e.clientY - r.top}px`);
+      }}
       data-focused={activePanel || "overview"}
       data-resizing={layout.dragging}
       onKeyDown={(e) => {
@@ -624,6 +640,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           setActivePanel(null);
       }}
     >
+      <div className="aurora" aria-hidden="true"><i/><i/><i/></div>
       <header className="topbar">
         <div className="brand">
           <img className="brand-mark" src={intelligenceMark} alt="青報寫作室圖示"/>
@@ -710,6 +727,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             label={theme === "dark" ? "切換明亮模式" : "切換暗黑模式"}
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
           />
+          {browserMode && <AppearanceMenu theme={theme} setTheme={setTheme} {...appearance}/>}
+          <button type="button" className="collapse-top" aria-expanded={!topCollapsed} title={topCollapsed ? "展開寫作步驟與研究範圍" : "收合寫作步驟與研究範圍，讓對話區更高"} onClick={() => setTopCollapsed(v => !v)}>{topCollapsed ? <ChevronsDown size={15}/> : <ChevronsUp size={15}/>}<span>{topCollapsed ? "展開" : "收合"}</span></button>
           <IconButton
             icon={Settings2}
             label="工具與設定"
@@ -724,6 +743,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           </Button>
         </div>
       </header>
+      <div className="workflow-shell" data-collapsed={topCollapsed} inert={topCollapsed}><div>
       <nav className="workflow-bar" aria-label="寫作進度">
         {[
           ["主題", flow.selected, "找題、選定候選題"],
@@ -744,6 +764,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <div className="period-options" role="group" aria-label="研究期間">{[7,14,30,90,180,365].map(days => <button key={days} aria-pressed={w.days === days} onClick={() => pw({days})}>{days}天</button>)}</div>
           </fieldset>
         </section>
+      </nav>
+      </div></div>
+      <div className="activity-row">
+        {topCollapsed && <span className="mini-steps" aria-label="寫作進度">{["主題","大綱","全文","檢核"].map((label, i) => <b key={label} data-state={[flow.selected, flow.planned, flow.drafted, flow.reviewed][i] ? "done" : i === currentStep ? "current" : "wait"}>{i + 1} {label}</b>)}</span>}
         <div className="activity-marquee" aria-label="搜尋與證據跑馬燈">
           <button
             className="evidence-backup"
@@ -799,7 +823,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         <button className="reset-layout" onClick={layout.reset}>
           還原版面
         </button>
-      </nav>
+      </div>
       {(state.saveState === "blocked" || state.conflict) && (
         <div className="workspace-alert" role="alert">
           <span>

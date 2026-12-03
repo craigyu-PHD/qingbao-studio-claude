@@ -173,3 +173,16 @@ test("即時活動：搜尋、結果、撰寫與完成事件依序累積", async
   assert.match(last.steps[0].label, /Opus 5\.5（強度高）/);
   assert.match(last.steps[1].label, /台海 軍演/);
 });
+
+test("搜尋摘要移除「搜尋次數用盡」字句，新聞內容保留", async () => {
+  const { cleanSearchSummary } = await import("../src/browser/claude-research.mjs");
+  const out = cleanSearchSummary("1. 共軍年底演訓（12/01）\n已達搜尋次數上限，無法再搜尋。\nmax_uses exceeded\n2. 陸委會新規（11/28）");
+  assert.equal(out, "1. 共軍年底演訓（12/01）\n2. 陸委會新規（11/28）");
+});
+
+test("列出模型路徑存在：不是 Anthropic 金鑰時回 400 說明，而不是「找不到此功能」", async () => {
+  const { browserFetch } = await import("../src/browser/api.mjs");
+  const res = await browserFetch("/api/providers/models", { method: "POST", body: JSON.stringify({ key: "not-a-key" }) });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /sk-ant-/);
+});

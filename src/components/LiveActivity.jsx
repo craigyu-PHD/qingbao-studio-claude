@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Search, List, FileText, CheckCircle2, AlertTriangle, Sparkles, Brain, PenLine, Loader2 } from "lucide-react";
 import { subscribeLive, prettyModel, EFFORT } from "../lib/live-feed.mjs";
 
@@ -15,6 +15,14 @@ export default function LiveActivity({ stage, detail, startedAt }) {
     const t = setInterval(() => tick(x => x + 1), 1000);
     return () => { off(); clearInterval(t); cancelAnimationFrame(frame); };
   }, []);
+  const box = useRef(null), list = useRef(null);
+  const steps = live?.steps.length || 0, chars = (live?.text || 0) + (live?.thinking || 0);
+  // 新步驟進來時：清單捲到最新一則；若使用者本來就在對話底部，整個對話也跟著捲到底，避免最新通知被擋在視窗外。
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = list.current.scrollHeight;
+    const feed = box.current?.closest(".chat-feed");
+    if (feed && feed.scrollHeight - feed.scrollTop - feed.clientHeight < 160) feed.scrollTop = feed.scrollHeight;
+  }, [steps, Math.floor(chars / 400)]);
   if (!live) return null;
   const now = Date.now();
   const begin = live.startedAt || startedAt || now;
@@ -23,7 +31,7 @@ export default function LiveActivity({ stage, detail, startedAt }) {
   const writing = live.text > 0, thinking = !writing && live.active;
   const mm = s => s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
 
-  return <div className="live-activity" role="status" aria-live="polite">
+  return <div ref={box} className="live-activity" role="status" aria-live="polite">
     <header>
       <span className="live-orb" aria-hidden="true"><i/></span>
       <b>{stage || "AI 正在工作"}</b>
@@ -40,8 +48,8 @@ export default function LiveActivity({ stage, detail, startedAt }) {
     {writing && live.tail && <p className="live-tail">{live.tail.replace(/\s+/g, " ")}<span className="live-caret"/></p>}
     {quiet >= 20 && <p className="live-quiet">模型仍在處理（已 {mm(quiet)} 沒有新訊息）。長篇思考或撰寫常需 1～3 分鐘，並非當機；可在上方進度列停止。</p>}
 
-    {live.steps.length > 0 && <ol className="live-steps">
-      {live.steps.map((s, i) => { const Icon = ICONS[s.icon] || Sparkles; return <li key={i} data-kind={s.icon} style={{ animationDelay: "0ms" }}><Icon size={13}/><span>{s.label}</span></li>; })}
+    {live.steps.length > 0 && <ol ref={list} className="live-steps">
+      {live.steps.map((s, i) => { const Icon = ICONS[s.icon] || Sparkles; return <li key={i} data-kind={s.icon}><Icon size={13}/><span>{s.label}</span></li>; })}
     </ol>}
   </div>;
 }

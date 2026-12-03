@@ -14,6 +14,9 @@ const safeUrl = value => { try { const u = new URL(value); return /^https?:$/.te
 const toDate = value => { const n = Date.parse(value || ""); return Number.isFinite(n) ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date(n)) : ""; };
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 
+/** 移除「搜尋次數／工具額度已用完」這類字句：那是本網站的成本上限，不是 API 額度不足。 */
+export const cleanSearchSummary = text => String(text || "").split(/\n/).filter(line => !/(max_uses|搜尋.{0,8}(次數|額度|上限|用[盡完])|(工具|API|呼叫).{0,6}(限制|額度|上限)|search (quota|limit))/i.test(line)).join("\n").trim();
+
 export function createClaudeSearch(providers) {
   return async function claudeSearch(task, { signal } = {}) {
     const material = taskMaterial(task);
@@ -24,10 +27,11 @@ export function createClaudeSearch(providers) {
     const focus = quality
       ? `請查證這篇稿件涉及的事件與事實：主題「${material.topic || ""}」、題目「${material.title || ""}」、爭點「${material.conflict || ""}」。`
       : `請為《青年日報》〈${material.column || "國際瞭望"}〉專欄找近 ${days} 天（截至 ${material.today || "今天"}）值得評論的新聞事件。${material.goal ? `作者需求：${material.goal}。` : ""}${material.feedback ? `作者補充：${material.feedback}。` : ""}${material.column === "兩岸論壇" ? "範圍以兩岸關係、中共政策、臺海安全與相關制度為主。" : "範圍以國際政治、區域安全與地緣戰略為主。"}`;
-    const prompt = `${focus}\n用 web_search 搜尋，至少找出 12 篇不同事件、可信媒體或官方的近期報導（中英文來源皆可，可用英文關鍵詞如：${query}）。搜尋完成後，用繁體中文條列每個事件一句話摘要與日期。不要編造網址。`;
+    const uses = quality ? 6 : 15;
+    const prompt = `${focus}\n用 web_search 搜尋（本次最多 ${uses} 次，請每次換不同關鍵詞、一次涵蓋多個事件），盡量找出 12 篇以上不同事件、可信媒體或官方的近期報導（中英文來源皆可，可用英文關鍵詞如：${query}）。搜尋完成或次數用完後，直接用繁體中文條列每個事件一句話摘要與日期。不要編造網址；不要提及搜尋次數、工具限制或額度。`;
     let result;
     try {
-      result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: quality ? 4 : 8 }], { signal, maxOutputTokens: 8000, effort });
+      result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: uses }], { signal, maxOutputTokens: 8000, effort });
     } catch (error) {
       if (error instanceof ClaudeCallError) throw new PublicSearchError(`Claude 搜尋未完成：${error.message}`, { retryAfter: error.status === 429 ? error.retryAfter || 30000 : 30000 });
       throw error;
@@ -44,8 +48,9 @@ export function createClaudeSearch(providers) {
       }
     }
     if (!sources.length) throw new PublicSearchError("Claude 網路搜尋沒有取得可用來源；不能宣稱已完成搜尋。", { retryAfter: 30000 });
-    const summary = result.blocks.filter(b => b.type === "text").map(b => b.text).join("").trim();
-    const limitations = ["來源為 Claude 網路搜尋結果的標題與網址，尚未逐篇閱讀原文或核對事件日期。", "page_age 為搜尋索引提供的頁面時間，不等於事件發生日期。"];
+    // 搜尋次數上限是本網站為控制成本所設，不是 API 額度不足；移除這類字句，避免下一步誤判「額度用盡」。
+    const summary = cleanSearchSummary(result.blocks.filter(b => b.type === "text").map(b => b.text).join(""));
+    const limitations = ["搜尋次數上限為本網站成本控制設定，不代表 API 額度不足；請以下列來源數量判斷是否足以提出候選。", "來源為 Claude 網路搜尋結果的標題與網址，尚未逐篇閱讀原文或核對事件日期。", "page_age 為搜尋索引提供的頁面時間，不等於事件發生日期。"];
     // 保留一筆 ASCII 查詢字串，滿足既有「有效公開搜尋」驗證。
     const asciiQuery = /^[\x20-\x7e]+$/.test(query) && query.trim() ? query : "claude web search";
     return { searched: true, query: asciiQuery, queries: [asciiQuery, ...queries].slice(0, 10), sources: sources.slice(0, 50), newsCount: sources.length, channels: [{ id: "claude-web-search", url: "https://api.anthropic.com/v1/messages", httpStatus: 200, sourceCount: sources.length }], failures: [], text: JSON.stringify({ summary: summary.slice(0, 12000), sources: sources.slice(0, 50), limitations }), limitations, retrievedAt: new Date().toISOString() };

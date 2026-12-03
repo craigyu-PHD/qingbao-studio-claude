@@ -1,5 +1,5 @@
 export const DEFAULT_LAYOUT = {
-  columns: [38, 24, 38], // 對話欄加寬，接近聊天介面
+  columns: [46, 20, 34], // 寬螢幕以對話為主：對話欄最寬
   panelHeights: { chat: 100, outline: 100, editor: 100 },
 };
 export function normalizeLayout(value) {
