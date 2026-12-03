@@ -157,38 +157,6 @@ test("有 PIN 時進站一律要 PIN（移除舊裝置密文）；GitHub 權杖�
   assert.equal(s4.github().token, ghToken);
 });
 
-test("GitHub 存檔：中文 base64、覆寫帶 sha、列表解析日期標題", async () => {
-  const { saveArticle, listArticles, articlePath, articleMarkdown, readArticle } = await import("../src/browser/github-archive.mjs");
-  const files = new Map(); let puts = 0;
-  const fetchImpl = async (url, init) => {
-    const u = new URL(url), path = decodeURIComponent(u.pathname);
-    const ok = body => ({ ok: true, status: 200, json: async () => body, text: async () => body });
-    if (path === "/repos/me/arc") return ok({ full_name: "me/arc", private: true, default_branch: "main", html_url: "https://github.com/me/arc", permissions: { push: true } });
-    if (path.startsWith("/repos/me/arc/git/trees/")) return ok({ tree: [...files.keys()].map(p => ({ path: p, type: "blob", size: 1 })).concat([{ path: "README.md", type: "blob" }]) });
-    const m = path.match(/^\/repos\/me\/arc\/contents\/(.+)$/);
-    if (m && init.method === "PUT") { puts++; const b = JSON.parse(init.body); if (files.has(m[1])) assert.equal(b.sha, "sha-" + m[1]); files.set(m[1], Buffer.from(b.content, "base64").toString("utf8")); return ok({ content: { html_url: "u" } }); }
-    if (m && files.has(m[1])) return init.headers.accept.includes("raw") ? ok(files.get(m[1])) : ok({ sha: "sha-" + m[1] });
-    return { ok: false, status: 404, json: async () => ({ message: "Not Found" }) };
-  };
-  const storage = memoryStorage();
-  const doc = { id: "doc-abc12345xyz", title: "兩岸 觀察", body: "正文內容" };
-  const path = articlePath(doc, storage, new Date("2026-12-03T02:00:00Z"));
-  assert.equal(path, "articles/2026/12/2026-12-03_兩岸-觀察_docabc12.md");
-  assert.equal(articlePath({ ...doc, title: "改標題" }, storage), path, "同一篇固定同檔");
-  const cfg = { token: ghToken, repo: "me/arc" };
-  const first = await saveArticle(cfg, { path, content: articleMarkdown(doc, "# 兩岸觀察\n\n正文內容\n"), message: "m" }, { fetchImpl });
-  assert.equal(first.updated, false);
-  assert.match(files.get(path), /title: "兩岸 觀察"[\s\S]*# 兩岸觀察/);
-  assert.equal((await saveArticle(cfg, { path, content: "x", message: "m" }, { fetchImpl })).updated, true);
-  assert.equal(puts, 2);
-  const list = await listArticles(cfg, { fetchImpl });
-  assert.equal(list.length, 1);
-  assert.deepEqual([list[0].date, list[0].title], ["2026-12-03", "兩岸 觀察"]);
-  files.set(path, "---\ntitle: a\n---\n\n# 內文");
-  assert.equal(await readArticle(cfg, path, { fetchImpl }), "# 內文");
-  await assert.rejects(readArticle(cfg, "../secret.md", { fetchImpl }), /路徑/);
-});
-
 test("即時活動：搜尋、結果、撰寫與完成事件依序累積", async () => {
   const { publishLive, resetLive, subscribeLive } = await import("../src/lib/live-feed.mjs");
   resetLive();

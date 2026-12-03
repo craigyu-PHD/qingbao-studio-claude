@@ -1,178 +1,147 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Cloud, CloudUpload, Github, ExternalLink, Loader2, X, ArrowLeft, ClipboardPaste, Copy, RefreshCw, Settings2, FileText, ShieldCheck, Check, Search } from "lucide-react";
-import { verifyArchive, saveProviders, listArchive, readArchive, saveToArchive } from "../lib/host-bridge.mjs";
+import { Cloud, CloudUpload, ExternalLink, Loader2, X, ArrowLeft, Copy, RefreshCw, FileText, ShieldCheck, Check, Search, LogOut, Layers, CalendarDays, Newspaper } from "lucide-react";
+import { prepareDrive, requestDriveToken, driveConnected, driveReady, disconnectDrive, saveToDrive, listDriveArticles, readDriveArticle } from "../browser/google-drive.mjs";
 
-const TOKEN = /^(github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{30,})$/;
-const SAVED = "qingbao-archive-saved-v1";
-const guessOwner = () => (/^([a-z0-9-]+)\.github\.io$/i.exec(globalThis.location?.hostname || "") || [])[1] || "";
+const SAVED = "qingbao-drive-saved-v1";
 const signature = doc => `${doc.title}\u0000${doc.body}`;
 const readSaved = () => { try { return JSON.parse(localStorage.getItem(SAVED) || "{}") || {}; } catch { return {}; } };
 
-/** 全文寫好後自動存到 GitHub：生成剛結束 4 秒後存；手動修改則停手 60 秒後存。 */
-export function useArchiveAutosave({ ready, doc, busy, model, toMarkdown }) {
+/** 全文寫好後自動存到 Google 雲端硬碟：生成結束 4 秒後；手動修改停手 60 秒後。權杖過期時改提示「點此重新連接」。 */
+export function useArchiveAutosave({ enabled, doc, busy, model, column, toMarkdown }) {
   const [status, setStatus] = useState({ state: "idle" });
-  const wasBusy = useRef(busy);
-  const saveRef = useRef(null);
+  const wasBusy = useRef(busy), saveRef = useRef(null);
+  useEffect(() => { if (enabled) prepareDrive(); }, [enabled]);
   async function saveNow(force = false) {
     if (!doc.title?.trim() || !doc.body?.trim()) throw Error("文章需要標題與正文才能存到雲端。");
     const sig = signature(doc), saved = readSaved();
     if (!force && saved[doc.id]?.sig === sig) return saved[doc.id];
+    if (!driveReady()) { setStatus({ state: "auth" }); throw Error("Google 連線已過期，請點「連接 Google」。"); }
     setStatus({ state: "saving" });
     try {
-      const out = await saveToArchive(doc, toMarkdown(doc), model);
-      const record = { sig, at: new Date().toISOString(), url: out.url, path: out.path };
+      const out = await saveToDrive(doc, await toMarkdown(doc), { column, model });
+      const record = { sig, at: new Date().toISOString(), url: out.url };
       localStorage.setItem(SAVED, JSON.stringify({ ...readSaved(), [doc.id]: record }));
       setStatus({ state: "saved", at: record.at, url: out.url });
       return record;
-    } catch (e) { setStatus({ state: "error", message: e.message }); throw e; }
+    } catch (e) { setStatus(e.auth ? { state: "auth" } : { state: "error", message: e.message }); throw e; }
   }
   saveRef.current = saveNow;
-  useEffect(() => {
-    const prev = readSaved()[doc.id];
-    setStatus(prev ? { state: "saved", at: prev.at, url: prev.url } : { state: "idle" });
-  }, [doc.id]);
+  useEffect(() => { const prev = readSaved()[doc.id]; setStatus(prev ? { state: "saved", at: prev.at, url: prev.url } : { state: "idle" }); }, [doc.id]);
   useEffect(() => {
     const justFinished = wasBusy.current && !busy;
     wasBusy.current = busy;
-    if (!ready || busy || !doc.title?.trim() || !doc.body?.trim()) return;
+    if (!enabled || !driveConnected() || busy || !doc.title?.trim() || !doc.body?.trim()) return;
     if (readSaved()[doc.id]?.sig === signature(doc)) return;
     const t = setTimeout(() => saveRef.current?.().catch(() => {}), justFinished ? 4000 : 60000);
     return () => clearTimeout(t);
-  }, [ready, busy, doc.id, doc.title, doc.body]);
-  return { status, saveNow };
+  }, [enabled, busy, doc.id, doc.title, doc.body]);
+  return { status, saveNow, pending: () => readSaved()[doc.id]?.sig !== signature(doc) };
 }
 
-function renderMarkdown(md) {
-  return md.split(/\n{2,}/).map((block, i) => {
-    const h = /^(#{1,3})\s+(.*)$/.exec(block.trim());
-    if (h) return React.createElement(`h${h[1].length + 1}`, { key: i }, h[2]);
-    return <p key={i}>{block.trim()}</p>;
-  });
-}
+const GROUPS = [["all", "全部", Layers], ["month", "依月份", CalendarDays], ["column", "依專欄", Newspaper]];
 
-export default function ArchivePanel({ github, doc, autosave, onConfigured, onClose }) {
-  const ready = github?.ready;
-  const [view, setView] = useState(ready ? "list" : "setup");
-  const [repo, setRepo] = useState(github?.repo || (guessOwner() ? `${guessOwner()}/qingbao-articles` : ""));
-  const [token, setToken] = useState("");
+export default function ArchivePanel({ doc, autosave, onClose }) {
+  const [connected, setConnected] = useState(driveConnected() && driveReady());
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [info, setInfo] = useState("");
-  const [articles, setArticles] = useState(null), [query, setQuery] = useState("");
+  const [articles, setArticles] = useState(null), [query, setQuery] = useState(""), [group, setGroup] = useState("all");
   const [open, setOpen] = useState(null);
-  const cleanToken = token.replace(/\s+/g, "");
+  useEffect(() => { prepareDrive(); }, []);
+  useEffect(() => { if (connected && !articles) load(); }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const esc = e => { if (e.key === "Escape") open ? setOpen(null) : onClose(); }; addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [open, onClose]);
 
   async function load() {
     setBusy(true); setError("");
-    try { setArticles((await listArchive()).articles); } catch (e) { setError(e.message); }
+    try { setArticles(await listDriveArticles()); } catch (e) { if (e.auth) setConnected(false); setError(e.message); }
     finally { setBusy(false); }
   }
-  useEffect(() => { if (view === "list" && !articles) load(); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { const esc = e => { if (e.key === "Escape") open ? setOpen(null) : onClose(); }; addEventListener("keydown", esc); return () => removeEventListener("keydown", esc); }, [open, onClose]);
-
-  async function connect() {
-    setBusy(true); setError(""); setInfo("");
-    try {
-      const r = await verifyArchive(cleanToken, repo.trim());
-      const saved = await saveProviders({}, true, { github: { token: cleanToken, repo: r.repo } });
-      onConfigured?.(saved);
-      setToken(""); setRepo(r.repo);
-      setInfo(r.private ? "已連接私人儲存庫，之後每篇文章寫好會自動存檔。" : "已連接，但這個儲存庫是「公開」的：任何人都看得到你的文章，建議到 GitHub 改成 Private。");
-      setArticles(null); setView("list");
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
+  function connect() {
+    setError(""); setInfo("");
+    // 同步呼叫：先開授權視窗，再處理後續（iOS Safari 才不會擋）。
+    requestDriveToken().then(async () => {
+      setConnected(true); setInfo("已連接 Google 雲端硬碟。文章會存在「青報寫作室文章」資料夾。");
+      if (autosave.pending() && doc?.title?.trim() && doc?.body?.trim()) await autosave.saveNow().catch(() => {});
+    }).catch(e => setError(e.message));
   }
   async function openArticle(a) {
     setOpen({ ...a, loading: true }); setError("");
-    try { setOpen({ ...a, markdown: (await readArchive(a.path)).markdown }); }
-    catch (e) { setOpen(null); setError(e.message); }
+    try { setOpen({ ...a, text: await readDriveArticle(a.id) }); }
+    catch (e) { setOpen(null); setError(e.message); if (e.auth) setConnected(false); }
   }
   async function saveCurrent() {
     setError(""); setInfo("");
-    try { await autosave.saveNow(true); setInfo("目前文章已存到 GitHub。"); setArticles(null); load(); }
-    catch (e) { setError(e.message); }
+    try { await autosave.saveNow(true); setInfo("目前文章已存到 Google 雲端硬碟。"); setArticles(null); load(); }
+    catch (e) { setError(e.message); if (/過期|連接/.test(e.message)) setConnected(false); }
   }
-  async function paste() { try { setToken((await navigator.clipboard.readText()).trim()); } catch { setError("瀏覽器不允許讀取剪貼簿，請在欄位中按 ⌘V 貼上。"); } }
 
-  const shown = (articles || []).filter(a => !query.trim() || a.title.includes(query.trim()) || a.date.includes(query.trim()));
-  const months = shown.reduce((acc, a) => { const k = a.date.slice(0, 7) || "其他"; (acc[k] ||= []).push(a); return acc; }, {});
+  const term = query.trim();
+  const shown = (articles || []).filter(a => !term || a.title.includes(term) || a.date.includes(term) || a.column.includes(term));
+  const groups = group === "all" ? [["全部文章", shown]] : Object.entries(shown.reduce((acc, a) => { const k = group === "month" ? `${a.date.slice(0, 4)} 年 ${Number(a.date.slice(5, 7))} 月` : a.column; (acc[k] ||= []).push(a); return acc; }, {}));
   const canSaveDoc = doc?.title?.trim() && doc?.body?.trim();
+  const s = autosave.status;
 
   return createPortal(
     <div className="wizard-backdrop" role="dialog" aria-modal="true" aria-labelledby="archive-title" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="wizard-card archive-card">
-        <div className="wizard-glow" aria-hidden="true"/>
         <header className="wizard-head">
           <span className="wizard-badge"><Cloud size={18}/></span>
           <div>
-            <h2 id="archive-title">{view === "setup" ? "連接 GitHub 雲端存檔" : "文章紀錄"}</h2>
-            <p>{view === "setup" ? "每篇文章寫好後，自動存進你的私人 GitHub 儲存庫。" : `存放在 ${github?.repo || repo}（每篇一個 Markdown 檔）`}</p>
+            <h2 id="archive-title">文章紀錄</h2>
+            <p>自動存到你的 Google 雲端硬碟（「青報寫作室文章」資料夾，每篇一份 Google 文件）</p>
           </div>
           <button className="wizard-close" aria-label="關閉" onClick={onClose}><X size={18}/></button>
         </header>
 
-        {view === "setup" && <section className="wizard-body">
-          <ol className="archive-steps">
-            <li>先確認 GitHub 上已有私人儲存庫 <b>{repo || "帳號/qingbao-articles"}</b>（已幫你建立好）。</li>
-            <li>開啟 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub 建立權杖頁 <ExternalLink size={12}/></a>：
-              <ul>
-                <li>Token name 填「青報寫作室存檔」，Expiration 選 1 年。</li>
-                <li>Repository access 選 <b>Only select repositories</b>，只勾 <b>qingbao-articles</b>。</li>
-                <li>Permissions → Repository permissions → <b>Contents</b> 改成 <b>Read and write</b>。</li>
-                <li>按最下方 Generate token，複製 <code>github_pat_</code> 開頭的整串。</li>
-              </ul>
-            </li>
-            <li>回到這裡貼上，按「連接並儲存」。</li>
-          </ol>
-          <label className="wizard-label" htmlFor="archive-repo">儲存庫（帳號/名稱）</label>
-          <input id="archive-repo" className="wizard-input" value={repo} onChange={e => setRepo(e.target.value)} placeholder="帳號/qingbao-articles" spellCheck="false" autoComplete="off"/>
-          <label className="wizard-label" htmlFor="archive-token">GitHub 權杖</label>
-          <div className={`wizard-key ${cleanToken ? (TOKEN.test(cleanToken) ? "ok" : "bad") : ""}`}>
-            <input id="archive-token" type="password" autoComplete="off" spellCheck="false" placeholder="github_pat_…（整串貼上）" value={token} onChange={e => { setToken(e.target.value); setError(""); }} onKeyDown={e => { if (e.key === "Enter" && TOKEN.test(cleanToken)) connect(); }}/>
-            <button type="button" className="wizard-paste" onClick={paste}><ClipboardPaste size={16}/>貼上</button>
-          </div>
+        {!connected && <section className="wizard-body archive-connect">
+          <div className="archive-hero"><Cloud size={34}/></div>
+          <h3>{driveConnected() ? "重新連接 Google 雲端硬碟" : "連接 Google 雲端硬碟"}</h3>
+          <p className="wizard-muted">{driveConnected() ? "為了安全，Google 授權約 1 小時後會過期，點一下即可續用；尚未存的文章會立刻補存。" : "按下按鈕後，在 Google 視窗選擇你的帳號並允許。這個網站只能看到它自己建立的文件，碰不到你雲端硬碟裡的其他檔案。"}</p>
+          {!driveConnected() && <p className="archive-note">第一次會看到「Google 尚未驗證這個應用程式」：這是因為這是你自己建立的私人應用程式，請按「繼續」。</p>}
           {error && <p className="wizard-error" role="alert">{error}</p>}
-          <footer className="wizard-actions">
-            {ready ? <button type="button" className="wizard-ghost" onClick={() => setView("list")}><ArrowLeft size={16}/>返回紀錄</button> : <span className="wizard-secure"><ShieldCheck size={15}/>權杖與 Claude 金鑰一起加密存在這台裝置</span>}
-            <button type="button" className="wizard-primary" disabled={!TOKEN.test(cleanToken) || !repo.trim() || busy} onClick={connect}>{busy ? <><Loader2 size={16} className="spin"/>檢查中…</> : <>連接並儲存<Check size={16}/></>}</button>
-          </footer>
+          <button type="button" className="wizard-primary archive-google" onClick={connect}><img src="https://www.gstatic.com/images/branding/product/1x/drive_2020q4_48dp.png" alt="" width="20" height="20"/>{driveConnected() ? "重新連接 Google" : "連接 Google 雲端硬碟"}</button>
+          <span className="wizard-secure"><ShieldCheck size={15}/>權限僅限「本網站建立的檔案」</span>
         </section>}
 
-        {view === "list" && !open && <section className="wizard-body">
-          <div className="archive-bar">
-            <label className="archive-search"><Search size={15}/><input placeholder="搜尋標題或日期" value={query} onChange={e => setQuery(e.target.value)}/></label>
-            <button type="button" className="wizard-ghost" onClick={load} disabled={busy} title="重新整理"><RefreshCw size={15} className={busy ? "spin" : ""}/></button>
-            <button type="button" className="wizard-ghost" onClick={() => setView("setup")} title="雲端存檔設定"><Settings2 size={15}/></button>
-          </div>
+        {connected && !open && <section className="wizard-body">
           <div className="archive-current">
             <div><b>目前文章</b><span>{canSaveDoc ? doc.title : "尚未有標題與正文"}</span>
-              <small>{autosave.status.state === "saving" ? "存檔中…" : autosave.status.state === "saved" ? `已存檔 ${new Date(autosave.status.at).toLocaleString("zh-TW", { hour12: false })}` : autosave.status.state === "error" ? `存檔失敗：${autosave.status.message}` : "全文完成後會自動存檔"}</small></div>
-            <button type="button" className="wizard-primary" disabled={!canSaveDoc || autosave.status.state === "saving"} onClick={saveCurrent}><CloudUpload size={16}/>立即存檔</button>
+              <small>{s.state === "saving" ? "存檔中…" : s.state === "saved" ? `已存檔 ${new Date(s.at).toLocaleString("zh-TW", { hour12: false })}` : s.state === "error" ? `存檔失敗：${s.message}` : "全文完成後會自動存檔"}</small></div>
+            <button type="button" className="wizard-primary" disabled={!canSaveDoc || s.state === "saving"} onClick={saveCurrent}><CloudUpload size={16}/>立即存檔</button>
+          </div>
+          <div className="archive-tabs" role="tablist" aria-label="文章分組方式">
+            {GROUPS.map(([id, label, Icon]) => <button key={id} type="button" role="tab" aria-selected={group === id} className={group === id ? "on" : ""} onClick={() => setGroup(id)}><Icon size={15}/>{label}</button>)}
+          </div>
+          <div className="archive-bar">
+            <label className="archive-search"><Search size={15}/><input placeholder="搜尋標題、日期或專欄" value={query} onChange={e => setQuery(e.target.value)}/></label>
+            <button type="button" className="wizard-ghost" onClick={load} disabled={busy} title="重新整理"><RefreshCw size={15} className={busy ? "spin" : ""}/></button>
+            <button type="button" className="wizard-ghost" onClick={() => { disconnectDrive(); setConnected(false); setArticles(null); }} title="中斷 Google 連線"><LogOut size={15}/></button>
           </div>
           {info && <p className="wizard-ok"><Check size={16}/>{info}</p>}
           {error && <p className="wizard-error" role="alert">{error}</p>}
-          {!articles && busy && <p className="wizard-check"><Loader2 size={15} className="spin"/>正在讀取 GitHub 上的文章…</p>}
-          {articles && !articles.length && <p className="wizard-muted archive-empty"><FileText size={16}/>還沒有存檔的文章。寫好第一篇後會自動出現在這裡。</p>}
+          {!articles && busy && <p className="wizard-check"><Loader2 size={15} className="spin"/>正在讀取雲端硬碟上的文章…</p>}
+          {articles && !shown.length && <p className="wizard-muted archive-empty"><FileText size={16}/>{articles.length ? "沒有符合搜尋的文章。" : "還沒有存檔的文章。寫好第一篇後會自動出現在這裡。"}</p>}
           <div className="archive-list">
-            {Object.entries(months).map(([month, items]) => <div key={month} className="archive-month">
-              <h4>{month.replace("-", " 年 ")} 月<span>{items.length} 篇</span></h4>
-              {items.map(a => <button type="button" key={a.path} className="archive-item" onClick={() => openArticle(a)}>
+            {groups.map(([name, items]) => <div key={name} className="archive-month">
+              <h4>{name}<span>{items.length} 篇</span></h4>
+              {items.map(a => <button type="button" key={a.id} className="archive-item" onClick={() => openArticle(a)}>
                 <span className="archive-date">{a.date.slice(5).replace("-", "/")}</span>
                 <span className="archive-title">{a.title}</span>
+                {group !== "column" && <span className="archive-tag">{a.column}</span>}
                 <FileText size={15} aria-hidden="true"/>
               </button>)}
             </div>)}
           </div>
         </section>}
 
-        {view === "list" && open && <section className="wizard-body">
+        {connected && open && <section className="wizard-body">
           <div className="archive-bar">
             <button type="button" className="wizard-ghost" onClick={() => setOpen(null)}><ArrowLeft size={16}/>返回列表</button>
             <span/>
-            {open.markdown && <button type="button" className="wizard-ghost" onClick={() => navigator.clipboard?.writeText(open.markdown).then(() => setInfo("已複製全文。"))}><Copy size={15}/>複製</button>}
-            <a className="wizard-ghost" href={open.url} target="_blank" rel="noreferrer"><Github size={15}/>在 GitHub 開啟</a>
+            {open.text && <button type="button" className="wizard-ghost" onClick={() => navigator.clipboard?.writeText(open.text).then(() => setInfo("已複製全文。"))}><Copy size={15}/>複製</button>}
+            <a className="wizard-ghost" href={open.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/>用 Google 文件開啟</a>
           </div>
           {info && <p className="wizard-ok"><Check size={16}/>{info}</p>}
-          <article className="archive-reader">{open.loading ? <p className="wizard-check"><Loader2 size={15} className="spin"/>讀取中…</p> : renderMarkdown(open.markdown || "")}</article>
+          <article className="archive-reader">{open.loading ? <p className="wizard-check"><Loader2 size={15} className="spin"/>讀取中…</p> : (open.text || "").split(/\n\s*\n|\r?\n/).filter(x => x.trim()).map((p, i) => i === 0 ? <h2 key={i}>{p.trim()}</h2> : <p key={i}>{p.trim()}</p>)}</article>
         </section>}
       </div>
     </div>,

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LockKeyhole, Loader2, ArrowRight } from "lucide-react";
 import { unlockProviders, saveProviders } from "../lib/host-bridge.mjs";
+import { driveConnected, requestDriveToken, prepareDrive } from "../browser/google-drive.mjs";
 
 /**
  * 進站 PIN 認證：整頁不透明遮罩，輸入正確 PIN 才看得到工作台與文章紀錄。
@@ -11,13 +12,15 @@ export default function EntryGate({ mode = "unlock", onPass, onReset }) {
   const [pin, setPin] = useState(""), [pin2, setPin2] = useState("");
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [shake, setShake] = useState(false);
   const input = useRef(null);
-  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => { input.current?.focus(); prepareDrive(); }, []);
   const setting = mode === "set";
   const ok = setting ? pin.length >= 6 && pin === pin2 : pin.length > 0;
 
   async function submit(e) {
     e?.preventDefault();
     if (!ok || busy) return;
+    // 進站同時續接 Google 雲端硬碟（必須在點擊當下同步開授權視窗）；失敗不影響進站。
+    if (driveConnected()) requestDriveToken().catch(() => {});
     setBusy(true); setError("");
     try {
       const result = setting ? await saveProviders({}, true, { pin, remember: false }) : await unlockProviders(pin);

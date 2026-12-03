@@ -22,11 +22,11 @@ const BASE_PROVIDERS = Object.freeze({
 const sharedSlot = (credentialId, model, extra = {}) => Object.freeze({ ...BASE_PROVIDERS[credentialId], credentialId, model, ...extra });
 // Claude（GitHub Pages 版）模型槽：設為不可列舉，保留舊版免費接力清單與其測試不變；
 // 以 Object.hasOwn／PROVIDERS[id] 仍可正常取用，瀏覽器版由 provider-store 指定接力順序。
-const CLAUDE_BASE = slot("Claude Opus 5.5", CLAUDE_MODELS.claude, "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "https://platform.claude.com/settings/keys", "paid", { defaultEnabled: true, maxTokens: 32000, freeLabel: "依 Anthropic 帳號用量計費", source: "https://platform.claude.com/docs/en/about-claude/pricing", limit: "使用你自己的 Anthropic API 額度；建議在 Console 設定每月支出上限。" });
+const CLAUDE_BASE = slot("Claude 主力", CLAUDE_MODELS.claude, "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "https://platform.claude.com/settings/keys", "paid", { defaultEnabled: true, maxTokens: 32000, freeLabel: "依 Anthropic 帳號用量計費", source: "https://platform.claude.com/docs/en/about-claude/pricing", limit: "使用你自己的 Anthropic API 額度；建議在 Console 設定每月支出上限。" });
 export const CLAUDE_PROVIDERS = Object.freeze({
   claude: CLAUDE_BASE,
-  claudesonnet: Object.freeze({ ...CLAUDE_BASE, credentialId: "claude", model: CLAUDE_MODELS.claudesonnet, name: "Claude Sonnet 5.5", defaultEnabled: true }),
-  claudehaiku: Object.freeze({ ...CLAUDE_BASE, credentialId: "claude", model: CLAUDE_MODELS.claudehaiku, name: "Claude Haiku 5.5", defaultEnabled: false }),
+  claudesonnet: Object.freeze({ ...CLAUDE_BASE, credentialId: "claude", model: CLAUDE_MODELS.claudesonnet, name: "Claude 備援", defaultEnabled: true }),
+  claudehaiku: Object.freeze({ ...CLAUDE_BASE, credentialId: "claude", model: CLAUDE_MODELS.claudehaiku, name: "Claude 低成本", defaultEnabled: false }),
 });
 const registry = {
   ...BASE_PROVIDERS,

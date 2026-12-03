@@ -5,7 +5,9 @@ import { sealKey, openKey, checkPin } from "./key-vault.mjs";
 import { effortLevels } from "../../server/claude.mjs";
 import { browserDeviceVault } from "./device-vault.mjs";
 
-export const DEFAULT_EFFORT = { claude: "high", claudesonnet: "medium", claudehaiku: "low" };
+export const DEFAULT_EFFORT = { claude: "medium", claudesonnet: "medium", claudehaiku: "low" };
+// 瀏覽器版預設：主力 Sonnet 5.5（較快、較省），備援 Opus 5.5。
+export const DEFAULT_MODEL = { claude: "claude-sonnet-5-5", claudesonnet: "claude-opus-5-5", claudehaiku: "claude-haiku-5-5" };
 
 const KEY = "qingbao-claude-providers-v1";
 export const BROWSER_PROVIDER_IDS = Object.freeze(["claude", "claudesonnet", "claudehaiku"]);
@@ -26,6 +28,11 @@ export function browserProviderStore(storage = globalThis.localStorage, { vault 
   try { disk = JSON.parse(storage?.getItem(KEY) || "{}") || {}; } catch { disk = {}; }
   // 舊版明文金鑰一律移除，改由 PIN 加密重新設定。
   if (typeof disk.claude === "string") { delete disk.claude; storage?.setItem(KEY, JSON.stringify(disk)); }
+  // 一次性遷移：使用者指定預設改用 Sonnet；把舊的主力 Opus 改成 Sonnet 5.5（強度中）。
+  if (disk.defaultsV !== 2) {
+    if (!disk.models?.claude || disk.models.claude === "claude-opus-5-5") { disk.models = { ...disk.models, claude: "claude-sonnet-5-5", claudesonnet: disk.models?.claudesonnet && disk.models.claudesonnet !== "claude-sonnet-5-5" ? disk.models.claudesonnet : "claude-opus-5-5" }; disk.effort = { ...disk.effort, claude: "medium" }; }
+    disk.defaultsV = 2; try { storage?.setItem(KEY, JSON.stringify(disk)); } catch {}
+  }
   let secrets = null, pinMemory = ""; // 只在記憶體
   const write = next => { storage?.setItem(KEY, JSON.stringify(next)); disk = next; store.version = next.version || 0; };
   const confirmed = () => disk.freeTierConfirmed === true;
@@ -35,7 +42,7 @@ export function browserProviderStore(storage = globalThis.localStorage, { vault 
   const configured = id => BROWSER_PROVIDER_IDS.includes(id) && sealed();
   const eligible = id => confirmed() && configured(id) && enabled(id) && !!unlocked();
   const key = () => confirmed() && sealed() ? unlocked() : "";
-  const modelOf = id => disk.models?.[id] || PROVIDERS[id]?.model;
+  const modelOf = id => disk.models?.[id] || DEFAULT_MODEL[id] || PROVIDERS[id]?.model;
   const effortOf = id => { const levels = effortLevels(modelOf(id)); const want = disk.effort?.[id] || DEFAULT_EFFORT[id]; return levels.includes(want) ? want : levels.includes("medium") ? "medium" : levels[0] || ""; };
   let autoTried;
   async function seal(next, values, pin, remember) {

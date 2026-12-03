@@ -18,8 +18,8 @@ const EFFORT = {
   max: ["最高", "最深入，也最慢、最貴"],
 };
 const SLOTS = [
-  { id: "claude", label: "主力模型", hint: "找主題、規劃大綱、撰寫全文與品質檢核都先用它。", prefer: ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"], effort: "high" },
-  { id: "claudesonnet", label: "備援模型", hint: "主力模型忙碌或額度受限時自動接手；也用來讀取來源原文。", prefer: ["claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5-5"], effort: "medium" },
+  { id: "claude", label: "主力模型", hint: "找主題、規劃大綱、撰寫全文與品質檢核都先用它。預設 Sonnet 5.5：速度快、費用低。", prefer: ["claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5-5"], effort: "medium" },
+  { id: "claudesonnet", label: "備援模型", hint: "主力模型忙碌或額度受限時自動接手；也用來讀取來源原文。", prefer: ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"], effort: "medium" },
 ];
 const KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
 const price = id => PRICES[id] ? `每百萬 token：輸入 $${PRICES[id][0]}／輸出 $${PRICES[id][1]}` : "價格依 Anthropic 官網";

@@ -5,7 +5,7 @@ import {
   resizeColumns,
   resizePanelHeight,
 } from "./workspace-layout.mjs";
-const KEY = "qingbao-standalone-layout-v1";
+const KEY = "qingbao-standalone-layout-v2"; // v2：新預設欄寬，不沿用舊紀錄
 const names = { chat: "主題對話", outline: "論證大綱", editor: "全文" };
 export function useResizableWorkspace() {
   const ref = useRef(null),
@@ -24,6 +24,11 @@ export function useResizableWorkspace() {
     } catch {}
   }, [layout]);
   const reset = () => setLayout(DEFAULT_LAYOUT);
+  // 重設單一方塊：還原它的高度，欄寬回到預設（三欄合計 100%，彼此連動）。
+  const resetPanel = (id) => setLayout((p) => ({ columns: DEFAULT_LAYOUT.columns, panelHeights: { ...p.panelHeights, [id]: 100 } }));
+  const FOCUS = [58, 14, 28];
+  const chatFocused = layout.columns[0] >= 55;
+  const toggleChatFocus = () => setLayout((p) => ({ ...p, columns: p.columns[0] >= 55 ? DEFAULT_LAYOUT.columns : FOCUS }));
   const baseHeight = (element, id) =>
     element.parentElement.getBoundingClientRect().height /
     (layout.panelHeights[id] / 100);
@@ -153,6 +158,9 @@ export function useResizableWorkspace() {
   return {
     ref,
     reset,
+    resetPanel,
+    chatFocused,
+    toggleChatFocus,
     dragging,
     style: {
       "--chat-width": layout.columns[0] + "fr",

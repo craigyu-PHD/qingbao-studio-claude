@@ -29,6 +29,9 @@ import {
   FileText,
   Cloud,
   Lock,
+  RotateCcw,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   defaultResearchRequest,
@@ -105,7 +108,7 @@ function IconButton({ icon: Icon, label, ...props }) {
     </button>
   );
 }
-function PanelTitle({ icon: Icon, kicker, title, children }) {
+function PanelTitle({ icon: Icon, kicker, title, children, onReset }) {
   return (
     <header className="panel-title">
       <div className="panel-name">
@@ -113,10 +116,11 @@ function PanelTitle({ icon: Icon, kicker, title, children }) {
           <Icon size={17} />
         </span>
         <div>
+          {kicker && <span className="panel-kicker">{kicker}</span>}
           <h2>{title}</h2>
         </div>
       </div>
-      <div className="panel-actions">{children}</div>
+      <div className="panel-actions">{children}{onReset && <button type="button" className="panel-reset" title="重設此方塊：還原大小與欄寬（也可雙擊分隔線）" aria-label={`重設${title}方塊大小`} onClick={onReset}><RotateCcw size={14}/><span>重設</span></button>}</div>
     </header>
   );
 }
@@ -292,9 +296,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     [theme, setTheme] = useState(() => {
       try {
         // Claude 版預設深色工作室；v2 鍵讓舊的「light」紀錄不再蓋過新預設。
-        return localStorage.getItem(browserMode ? "qingbao-theme-v2" : "qingbao-theme") || (browserMode || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        // Claude 版預設明亮；v3 鍵讓先前存的「dark」不再蓋過新預設。
+        return localStorage.getItem(browserMode ? "qingbao-theme-v3" : "qingbao-theme") || (!browserMode && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
       } catch {
-        return browserMode ? "dark" : "light";
+        return "light";
       }
     }),
     [selection, setSelection] = useState(null),
@@ -303,7 +308,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     [fontScale, setFontScale] = useState(() => {
       try {
         const n = Number(localStorage.getItem("qingbao-font-scale-v8"));
-        return n >= 0.9 && n <= 1.5 ? n : 1;
+        return n >= 0.7 && n <= 2 ? n : 1;
       } catch {
         return 1;
       }
@@ -316,7 +321,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   }, [fontScale]);
   useEffect(() => {
     try {
-      localStorage.setItem(browserMode ? "qingbao-theme-v2" : "qingbao-theme", theme);
+      localStorage.setItem(browserMode ? "qingbao-theme-v3" : "qingbao-theme", theme);
     } catch {}
     document.documentElement.dataset.theme = theme; // 讓掛在 body 的精靈也跟著主題
   }, [theme]);
@@ -337,7 +342,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     state.lastResponse?.documentId === d.id ? state.lastResponse : null;
   const canEdit = state.ready && state.saveState !== "blocked" && !task && !busy;
   taskRef.current = task;
-  const archive = useArchiveAutosave({ ready: browserMode && !!archiveInfo?.ready && state.ready, doc: d, busy: !!task || busy, model: providers.find(p => p.id === "claude")?.model || "", toMarkdown: async doc => (await import("./lib/export.mjs")).toMarkdown(doc) });
+  const archive = useArchiveAutosave({ enabled: browserMode && state.ready, doc: d, busy: !!task || busy, model: providers.find(p => p.id === "claude")?.model || "", column: d.column || "", toMarkdown: async doc => (await import("./lib/export.mjs")).toMarkdown(doc) });
   const pw = (values) =>
     patch((x) => ({
       collaboration: { ...(x.collaboration || emptyWorkflow()), ...values },
@@ -636,9 +641,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             {providerSnapshot.current?.keySealed ? (keyLocked ? "金鑰已上鎖" : `${(providers.find(p => p.id === "claude")?.model || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1").replace(/^\w/, c => c.toUpperCase())} · 強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[providers.find(p => p.id === "claude")?.effort] || "—"}`) : "設定金鑰"}
           </button>}
           {browserMode && providerSnapshot.current?.keySealed && !keyLocked && <button className="lock-button" onClick={lockNow} disabled={!!task} title={task ? "任務執行中無法上鎖" : "立即上鎖，需再輸入 PIN 才能進入"}><Lock size={13}/>上鎖</button>}
-          {browserMode && <button className={`archive-chip ${archive.status.state}`} onClick={() => setModal("archive")} title="文章紀錄與 GitHub 雲端存檔">
+          {browserMode && <button className={`archive-chip ${archive.status.state}`} onClick={() => setModal("archive")} title="文章紀錄與 Google 雲端硬碟存檔">
             <Cloud size={14} aria-hidden="true"/>
-            {!archiveInfo?.configured ? "雲端存檔" : archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "error" ? "存檔失敗" : "文章紀錄"}
+            {archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "auth" ? "點此重新連接 Google" : archive.status.state === "error" ? "存檔失敗" : "文章紀錄"}
           </button>}
           {cloud && identity && <button className="overview-button cloud-identity-button" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
           {cloud && identity && <button className="overview-button cloud-logout-button" disabled={busy || !state.ready} onClick={logout}>登出</button>}
@@ -646,10 +651,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <button
               title="縮小所有文字"
               aria-label="縮小字級"
-              disabled={fontScale <= 0.9}
+              disabled={fontScale <= 0.7}
               onClick={() =>
                 setFontScale((n) =>
-                  Math.max(0.9, Math.round((n - 0.1) * 10) / 10),
+                  Math.max(0.7, Math.round((n - 0.1) * 10) / 10),
                 )
               }
             >
@@ -665,10 +670,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <button
               title="放大所有文字"
               aria-label="放大字級"
-              disabled={fontScale >= 1.5}
+              disabled={fontScale >= 2}
               onClick={() =>
                 setFontScale((n) =>
-                  Math.min(1.5, Math.round((n + 0.1) * 10) / 10),
+                  Math.min(2, Math.round((n + 0.1) * 10) / 10),
                 )
               }
             >
@@ -721,14 +726,15 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       </header>
       <nav className="workflow-bar" aria-label="寫作進度">
         {[
-          ["主題", flow.selected],
-          ["大綱", flow.planned],
-          ["全文", flow.drafted],
-          ["檢核", flow.reviewed],
-        ].map(([label, done], i) => (
+          ["主題", flow.selected, "找題、選定候選題"],
+          ["大綱", flow.planned, "四小標八段，核准"],
+          ["全文", flow.drafted, "撰寫八個段落"],
+          ["檢核", flow.reviewed, "查證與品質評分"],
+        ].map(([label, done, hint], i) => (
           <span key={label} aria-current={i === currentStep ? "step" : undefined} data-state={done ? "done" : i === currentStep ? "current" : "wait"} className={"workflow-step step-arrow " + (done ? "complete done " : "") + (i === currentStep ? "current" : !done ? "wait" : "")}>
             <i>{done ? <Check size={11} /> : i + 1}</i>
             <b>{label}</b>
+            <small className="step-hint">{done ? "已完成" : i === currentStep ? hint : hint}</small>
           </span>
         ))}
         <div className="activity-marquee" aria-label="搜尋與證據跑馬燈">
@@ -742,7 +748,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             {notice || state.storageError || statusText}
           </strong>
           <div className="marquee-window" tabIndex={0}>
-            <div className="marquee-track" data-moving={presentation.moving}>
+            <div className="marquee-track" data-moving={presentation.moving} style={{ "--marquee-duration": Math.max(30, Math.round((String(presentation.detail || "").length + (latest?.queries || []).join("").length + (latest?.sources || []).reduce((n, x) => n + String(x.title || x.url || "").length + 8, 0)) * 0.3)) + "s" }}>
               <span>{presentation.detail}</span>
               {(latest?.queries || []).map((q, i) => (
                 <span key={i}>已查詢：{q}</span>
@@ -832,7 +838,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               <div className="scope-hint">{d.column === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"}<span>近 {w.days} 天</span></div>
             </fieldset>
           </section>
-          <PanelTitle icon={MessageCircle} title="主題對話">
+          <PanelTitle icon={MessageCircle} kicker="步驟 1 · 找題" title="主題對話" onReset={() => layout.resetPanel("chat")}>
+            <button type="button" className="panel-reset" title={layout.chatFocused ? "還原三欄" : "放大對話區"} onClick={layout.toggleChatFocus}>{layout.chatFocused ? <Minimize2 size={14}/> : <Maximize2 size={14}/>}<span>{layout.chatFocused ? "還原" : "放大"}</span></button>
             <IconButton
               icon={RefreshCw}
               label="更新協作動態"
@@ -942,11 +949,12 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               maxLength={6000}
               rows={2}
               onChange={(e) => setCommand(e.target.value)}
-              placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : "找主題、追問、調整方向…"}
+              placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : "輸入訊息，例如：幫我找近一個月台海的切角…（Enter 送出，Shift+Enter 換行）"}
+              onInput={(e) => { const el = e.currentTarget; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 220) + "px"; }}
               onKeyDown={(e) => {
                 if (
                   e.key === "Enter" &&
-                  (e.metaKey || e.ctrlKey) &&
+                  !e.shiftKey && !e.nativeEvent.isComposing &&
                   command.trim() &&
                   !busy &&
                   !task
@@ -965,7 +973,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <Search size={12} />
                 找主題
               </button>
-              <span>{task ? statusText : busy ? "正在送出" : "⌘ ↵"}</span>
+              <span>{task ? statusText : busy ? "正在送出" : "Enter 送出"}</span>
               <button
                 className="send-button"
                 type="submit"
@@ -985,7 +993,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           style={layout.panelStyle("outline")}
           {...panelFocus("outline")}
         >
-          <PanelTitle icon={Layers3} title="主題與大綱">
+          <PanelTitle icon={Layers3} kicker="步驟 2 · 選題與大綱" title="主題與大綱" onReset={() => layout.resetPanel("outline")}>
             <span className="count-pill">{planDoc.outline.length}/8</span>
 
           </PanelTitle>
@@ -1014,7 +1022,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           style={layout.panelStyle("editor")}
           {...panelFocus("editor")}
         >
-          <PanelTitle icon={PenLine} title="撰寫全文">
+          <PanelTitle icon={PenLine} kicker="步驟 3–4 · 全文與檢核" title="撰寫全文" onReset={() => layout.resetPanel("editor")}>
             <span className="word-count">
               {countWords(preview?.body ?? d.body)} 字 ·{" "}
               {paragraphs(preview?.body ?? d.body).length} 段
@@ -1320,13 +1328,13 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           onRemove={(id,value) => { setProviderRemoved(values => ({...values,[id]:value})); if (value) setApiKeys(values => ({...values,[id]:""})); }}/>
         {!guest && <><label className="free-confirm"><input type="checkbox" disabled={providerSaving || !!providerTestingId} checked={freeConfirmed} onChange={e => setFreeConfirmed(e.target.checked)}/>{browserMode ? "我了解：金鑰只存在此瀏覽器，使用量依我的 Anthropic 帳號計費（建議在 Console 設定每月上限）。" : "我確認帳號與所選模型有免費額度，未開啟超額付費計費。"}</label>
         {browserMode && Object.values(apiKeys).some(v => typeof v === "string" && v.trim()) && <Field label="設定 PIN 碼（加密金鑰用）" hint="金鑰會用這組 PIN 加密後才存進瀏覽器；每次開網頁需輸入 PIN 解鎖。至少 6 個字元，建議 8 個以上並混合英文與數字。忘記 PIN 只要重新貼上金鑰即可。"><input type="password" autoComplete="new-password" aria-label="設定 PIN 碼" value={keyPin} onChange={e => setKeyPin(e.target.value)} disabled={providerSaving}/></Field>}
-        <Notice>{browserMode ? "三個 Claude 模型共用同一把 Anthropic API 金鑰：Opus 5.5 為主力，Sonnet 5.5 為備援接力，Haiku 5.5 預設關閉。可分別啟用、排序及測試；遇到額度或速率限制會保留進度並提供重試。" : "10 個雲端選項使用 Gemini、Groq、Cloudflare 與 OpenRouter 四個平台。同平台模型共用金鑰與免費額度；可分別啟用、排序及測試。額度用完會自動換平台接力，全部受限時保留進度並提供重試。"}</Notice>
+        <Notice>{browserMode ? "三個 Claude 模型槽共用同一把 Anthropic API 金鑰：預設主力 Sonnet 5.5、備援 Opus 5.5，低成本槽預設關閉；模型可在右上模型狀態籤更換。可分別啟用、排序及測試；遇到額度或速率限制會保留進度並提供重試。" : "10 個雲端選項使用 Gemini、Groq、Cloudflare 與 OpenRouter 四個平台。同平台模型共用金鑰與免費額度；可分別啟用、排序及測試。額度用完會自動換平台接力，全部受限時保留進度並提供重試。"}</Notice>
         {providerError && <Notice type="danger">{providerError}</Notice>}
         <div className="dialog-actions"><Button disabled={providerSaving || !!providerTestingId} onClick={() => { resetProviderDraft(); setModal(""); }}>取消變更</Button><Button variant="primary" busy={providerSaving} disabled={!!providerTestingId || !freeConfirmed || providers.length===0 || (browserMode && Object.values(apiKeys).some(v => typeof v === "string" && v.trim()) && keyPin.length < 6)} onClick={persistProviderDraft}>儲存接力設定</Button></div></>}
       </Dialog>}
       {browserMode && gate === "loading" && <div className="gate-backdrop" aria-hidden="true"/>}
       {browserMode && (gate === "unlock" || gate === "set") && <EntryGate mode={gate} onReset={resetDevice} onPass={saved => { applyProviderConfig(saved); setModal(""); setNotice(gate === "set" ? "已設定進站 PIN；之後每次進入都需輸入。" : ""); }}/>}
-      {modal === "archive" && <ArchivePanel github={archiveInfo} doc={d} autosave={archive} onConfigured={applyProviderConfig} onClose={() => setModal("")}/>}
+      {modal === "archive" && <ArchivePanel doc={d} autosave={archive} onClose={() => setModal("")}/>}
       {(modal === "setup" || modal === "models") && <KeySetupWizard mode={modal === "models" ? "models" : "full"} current={providerSnapshot.current} onDone={saved => { applyProviderConfig(saved); }} onClose={() => setModal("")}/>}
       {modal === "unlock" && <Dialog title="輸入 PIN 碼解鎖金鑰" onClose={() => setModal("")}>
         <form onSubmit={submitUnlock}>

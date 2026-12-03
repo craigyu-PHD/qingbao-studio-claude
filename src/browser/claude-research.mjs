@@ -56,7 +56,7 @@ export function createClaudeSearch(providers) {
 export async function claudeFetchOriginal(source, { signal, providers } = {}) {
   const url = safeUrl(source.url);
   if (!url) throw Error("來源網址無效。");
-  const { model, key } = pickModel(providers, "claudesonnet");
+  const { model, key } = pickModel(providers, "claude");
   const result = await claudeWithTools(model, key, `請用 web_fetch 讀取這個網址一次：${url}\n讀取後只回覆「完成」。`, [{ type: toolVersions(model).fetch, name: "web_fetch", max_uses: 1, max_content_tokens: 12000 }], { signal, maxOutputTokens: 2000 });
   const fetched = result.blocks.find(b => b.type === "web_fetch_tool_result");
   const content = fetched?.content;
