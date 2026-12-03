@@ -54,7 +54,7 @@ export function browserProviderStore(storage = globalThis.localStorage, { vault 
     eligible,
     orderedIds: () => normalizeOrder(disk.order),
     public: () => ({ freeTierConfirmed: confirmed(), configVersion: disk.version || 0, order: normalizeOrder(disk.order), pinProtected: !!disk.sealedKey?.ct, keySealed: sealed(), locked: sealed() && !unlocked(),
-      remembered: !!disk.deviceSealed?.ct, github: { repo: disk.githubRepo || "", configured: !!disk.githubSet && sealed(), ready: !!(secrets?.github && disk.githubRepo) },
+      remembered: !!disk.deviceSealed?.ct, needsPin: sealed() && !disk.sealedKey?.ct, github: { repo: disk.githubRepo || "", configured: !!disk.githubSet && sealed(), ready: !!(secrets?.github && disk.githubRepo) },
       providers: normalizeOrder(disk.order).map(id => ({ ...providerPublicSlot(id, { confirmed: confirmed(), configured: configured(id), enabled: enabled(id), eligible: eligible(id), accountConfigured: undefined }), model: modelOf(id), effort: effortOf(id), efforts: effortLevels(modelOf(id)) })) }),
     async update(input, freeTierConfirmed, options = {}) {
       if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("供應商設定格式錯誤。");
@@ -113,10 +113,12 @@ export function browserProviderStore(storage = globalThis.localStorage, { vault 
       if (remember) { const next = { ...disk, deviceSealed: await vault.seal(JSON.stringify(values)) }; write(next); }
       return store.public();
     },
-    /** 已記住的裝置：開頁時自動解鎖（只試一次）。 */
+    /** 進站一律要 PIN：已有 PIN 時移除舊版「記住裝置」密文；只有裝置密文（舊版）時先解開，再要求補設 PIN。 */
     autoUnlock() {
       if (!autoTried) autoTried = (async () => {
-        if (unlocked() || !disk.deviceSealed?.ct) return;
+        if (!disk.deviceSealed?.ct) return;
+        if (disk.sealedKey?.ct) { const next = { ...disk }; delete next.deviceSealed; write(next); await vault.forget(); return; }
+        if (unlocked()) return;
         try { secrets = parseSecrets(await vault.open(disk.deviceSealed)); }
         catch { const next = { ...disk }; delete next.deviceSealed; write(next); }
       })();

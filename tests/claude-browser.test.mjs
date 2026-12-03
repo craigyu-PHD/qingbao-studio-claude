@@ -117,13 +117,20 @@ test("記住這台裝置：免 PIN 自動解鎖，忘記裝置後需重設；loc
   await again.autoUnlock();
   assert.equal(again.public().locked, false);
   assert.equal(again.public().remembered, true);
+  assert.equal(again.public().needsPin, true, "舊版只記住裝置：要求補設進站 PIN");
+  const withPin = await again.update({}, true, { pin: "abc12345", remember: false });
+  assert.equal(withPin.needsPin, false);
+  assert.equal(withPin.remembered, false);
+  const gated = browserProviderStore(storage, { vault });
+  await gated.autoUnlock();
+  assert.equal(gated.public().locked, true, "設了 PIN 後進站一律要輸入");
+  await gated.unlock("abc12345");
   assert.equal(again.credentials("claude").key, fakeKey);
-  const forgot = await again.forgetDevice();
-  assert.equal(forgot.keySealed, false, "沒有 PIN 備援時忘記裝置＝需重新設定");
+  assert.equal(gated.credentials("claude").key, fakeKey);
   assert.equal(vault.peek(), null);
 });
 
-test("PIN 使用者解鎖時勾選記住，下次自動解鎖；GitHub 權杖一起加密且可更新", async () => {
+test("有 PIN 時進站一律要 PIN（移除舊裝置密文）；GitHub 權杖一起加密且可更新", async () => {
   const storage = memoryStorage(), vault = fakeVault();
   const store = browserProviderStore(storage, { vault });
   await store.update({ claude: fakeKey }, true, { pin: "abc12345" });
@@ -138,6 +145,9 @@ test("PIN 使用者解鎖時勾選記住，下次自動解鎖；GitHub 權杖一
   assert.ok(!JSON.stringify(storage.dump()).includes(ghToken));
   const s3 = browserProviderStore(storage, { vault });
   await s3.autoUnlock();
+  assert.equal(s3.public().locked, true);
+  assert.equal(s3.public().remembered, false);
+  await s3.unlock("abc12345");
   assert.deepEqual(s3.github(), { token: ghToken, repo: "me/qingbao-articles" });
   assert.equal(s3.credentials("claude").key, fakeKey);
   const s4 = browserProviderStore(storage, { vault: fakeVault() }); // 別台裝置：只能用 PIN
@@ -177,4 +187,21 @@ test("GitHub 存檔：中文 base64、覆寫帶 sha、列表解析日期標題",
   files.set(path, "---\ntitle: a\n---\n\n# 內文");
   assert.equal(await readArticle(cfg, path, { fetchImpl }), "# 內文");
   await assert.rejects(readArticle(cfg, "../secret.md", { fetchImpl }), /路徑/);
+});
+
+test("即時活動：搜尋、結果、撰寫與完成事件依序累積", async () => {
+  const { publishLive, resetLive, subscribeLive } = await import("../src/lib/live-feed.mjs");
+  resetLive();
+  let last; const off = subscribeLive(s => { last = s; });
+  publishLive({ type: "start", model: "claude-opus-5-5", effort: "high", tools: true, at: 1000 });
+  publishLive({ type: "search", query: "台海 軍演", at: 1100 });
+  publishLive({ type: "results", count: 8, titles: ["甲", "乙"], at: 1200 });
+  publishLive({ type: "text", chars: 42, tail: "正在撰寫", at: 1300 });
+  publishLive({ type: "done", model: "claude-opus-5-5", ms: 5000, output: 900, at: 1400 });
+  off();
+  assert.equal(last.active, true);
+  assert.equal(last.text, 42);
+  assert.deepEqual(last.steps.map(s => s.icon), ["spark", "search", "list", "check"]);
+  assert.match(last.steps[0].label, /Opus 5\.5（強度高）/);
+  assert.match(last.steps[1].label, /台海 軍演/);
 });

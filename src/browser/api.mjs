@@ -2,7 +2,8 @@
 import { browserDatabase } from "./db.mjs";
 import { browserProviderStore } from "./provider-store.mjs";
 import { createClaudeSearch, claudeFetchOriginal } from "./claude-research.mjs";
-import { listClaudeModels } from "../../server/claude.mjs";
+import { listClaudeModels, setClaudeObserver } from "../../server/claude.mjs";
+import { publishLive, resetLive } from "../lib/live-feed.mjs";
 import { verifyArchive, saveArticle, listArticles, readArticle, articlePath, articleMarkdown } from "./github-archive.mjs";
 import { JobRunner } from "../../server/jobs.mjs";
 import { testProviderConnection } from "../../server/provider-test.mjs";
@@ -12,6 +13,7 @@ const OWNER = "standalone-owner";
 let runtime;
 function boot() {
   if (!runtime) {
+    setClaudeObserver(publishLive);
     const db = browserDatabase();
     const providers = browserProviderStore();
     const jobs = new JobRunner(db, providers, {
@@ -82,6 +84,8 @@ export async function browserFetch(path, { method = "GET", body } = {}) {
     }
     if (method === "POST" && p === "/api/tool") return reply(200, await callWorkspaceTool(db, OWNER, input.name, input.arguments || {}));
     if (method === "GET" && p === "/api/jobs") return reply(200, { current: jobs.current() });
+    if (method === "POST" && p === "/api/jobs") resetLive();
+    if (method === "POST" && /\/resume$/.test(p)) resetLive();
     if (method === "POST" && p === "/api/jobs") return reply(202, { job: await jobs.create(input.taskId) });
     if (method === "POST" && (m = p.match(/^\/api\/jobs\/([^/]+)\/cancel$/))) return reply(200, { job: await jobs.cancel(decodeURIComponent(m[1])) });
     if (method === "POST" && (m = p.match(/^\/api\/jobs\/([^/]+)\/resume$/))) return reply(202, { job: await jobs.resume(decodeURIComponent(m[1])) });

@@ -1,0 +1,47 @@
+import React, { useEffect, useState } from "react";
+import { Search, List, FileText, CheckCircle2, AlertTriangle, Sparkles, Brain, PenLine, Loader2 } from "lucide-react";
+import { subscribeLive, prettyModel, EFFORT } from "../lib/live-feed.mjs";
+
+const ICONS = { search: Search, list: List, doc: FileText, check: CheckCircle2, alert: AlertTriangle, spark: Sparkles };
+const n = v => Number(v || 0).toLocaleString("zh-TW");
+
+/** 對話視窗裡的「AI 正在工作」即時面板：模型、經過秒數、搜尋與讀取步驟、思考與撰寫進度。 */
+export default function LiveActivity({ stage, detail, startedAt }) {
+  const [live, setLive] = useState(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    let frame = 0, latest;
+    const off = subscribeLive(s => { latest = s; if (!frame) frame = requestAnimationFrame(() => { frame = 0; setLive(latest); }); });
+    const t = setInterval(() => tick(x => x + 1), 1000);
+    return () => { off(); clearInterval(t); cancelAnimationFrame(frame); };
+  }, []);
+  if (!live) return null;
+  const now = Date.now();
+  const begin = live.startedAt || startedAt || now;
+  const elapsed = Math.max(0, Math.round((now - begin) / 1000));
+  const quiet = live.lastAt ? Math.round((now - live.lastAt) / 1000) : elapsed;
+  const writing = live.text > 0, thinking = !writing && live.active;
+  const mm = s => s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
+
+  return <div className="live-activity" role="status" aria-live="polite">
+    <header>
+      <span className="live-orb" aria-hidden="true"><i/></span>
+      <b>{stage || "AI 正在工作"}</b>
+      {live.model && <span className="live-model">{prettyModel(live.model)}{live.effort ? ` · 強度${EFFORT[live.effort] || live.effort}` : ""}</span>}
+      <time>{mm(elapsed)}</time>
+    </header>
+    {detail && <p className="live-detail">{detail}</p>}
+
+    <div className="live-now">
+      {!live.active ? <><Loader2 size={15} className="spin"/><span>正在準備任務…</span></>
+        : writing ? <><PenLine size={15}/><span>撰寫中 · 已產生 {n(live.text)} 字</span></>
+        : thinking ? <><Brain size={15}/><span>{live.thinking ? `深度思考中 · 已思考 ${n(live.thinking)} 字` : "思考與整理資料中"}</span></> : null}
+    </div>
+    {writing && live.tail && <p className="live-tail">{live.tail.replace(/\s+/g, " ")}<span className="live-caret"/></p>}
+    {quiet >= 20 && <p className="live-quiet">模型仍在處理（已 {mm(quiet)} 沒有新訊息）。長篇思考或撰寫常需 1～3 分鐘，並非當機；可在上方進度列停止。</p>}
+
+    {live.steps.length > 0 && <ol className="live-steps">
+      {live.steps.map((s, i) => { const Icon = ICONS[s.icon] || Sparkles; return <li key={i} data-kind={s.icon} style={{ animationDelay: "0ms" }}><Icon size={13}/><span>{s.label}</span></li>; })}
+    </ol>}
+  </div>;
+}

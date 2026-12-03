@@ -28,6 +28,7 @@ import {
   CircleCheck,
   FileText,
   Cloud,
+  Lock,
 } from "lucide-react";
 import {
   defaultResearchRequest,
@@ -63,10 +64,13 @@ import {
 } from "./lib/collaboration.mjs";
 import A4Editor from "./components/A4Editor.jsx";
 import { useResizableWorkspace } from "./lib/useResizableWorkspace.jsx";
-import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport, unlockProviders, forgetDevice } from "./lib/host-bridge.mjs";
+import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport, unlockProviders, lockProviders } from "./lib/host-bridge.mjs";
 import InlinePlan from "./components/InlinePlan.jsx";
 import KeySetupWizard from "./components/KeySetupWizard.jsx";
 import ArchivePanel, { useArchiveAutosave } from "./components/ArchivePanel.jsx";
+import LiveActivity from "./components/LiveActivity.jsx";
+import EntryGate from "./components/EntryGate.jsx";
+import { subscribeLive } from "./lib/live-feed.mjs";
 import { exportSignature } from "./lib/export-contract.mjs";
 import ProviderRelayPanel, { ProviderSettingsEntry } from "./components/ProviderRelayPanel.jsx";
 import { normalizeProviderOrder, reorderProvider, providerSaveDraft } from "./lib/provider-order.mjs";
@@ -198,6 +202,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     if (guest) refreshSession?.().catch(error => setNotice(error.message));
   }
   const layout = useResizableWorkspace();
+  const taskRef = useRef(null);
   const feedRef = useRef(null),
     followFeed = useRef(true);
   const state = useWorkspace(),
@@ -210,7 +215,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const [providerOrder, setProviderOrder] = useState([]), [providerRemoved, setProviderRemoved] = useState({}), [providerSaving, setProviderSaving] = useState(false), [providerError, setProviderError] = useState("");
   const providerSnapshot = useRef(null), providerOperation = useRef(false);
   const [providerTestingId, setProviderTestingId] = useState(""), [providerTestResults, setProviderTestResults] = useState({});
-  const [keyPin, setKeyPin] = useState(""), [unlockPin, setUnlockPin] = useState(""), [unlockError, setUnlockError] = useState(""), [unlocking, setUnlocking] = useState(false), [keyLocked, setKeyLocked] = useState(false), [unlockRemember, setUnlockRemember] = useState(true), [archiveInfo, setArchiveInfo] = useState(null);
+  const [keyPin, setKeyPin] = useState(""), [unlockPin, setUnlockPin] = useState(""), [unlockError, setUnlockError] = useState(""), [unlocking, setUnlocking] = useState(false), [keyLocked, setKeyLocked] = useState(false), [unlockRemember, setUnlockRemember] = useState(true), [archiveInfo, setArchiveInfo] = useState(null), [gate, setGate] = useState(browserMode ? "loading" : "");
   function applyProviderConfig(value) {
     providerSnapshot.current = value;
     setProviders(value.providers || []);
@@ -220,7 +225,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     setApiKeys({}); setProviderAccounts({}); setProviderRemoved({}); setProviderError(""); setKeyPin("");
     setKeyLocked(browserMode && value.locked === true);
     setArchiveInfo(value.github || null);
-    if (browserMode && value.locked) setModal(current => current || "unlock");
+    setGate(!browserMode || !value.keySealed ? "" : value.needsPin ? "set" : value.locked ? "unlock" : "");
     if (browserMode && value.keySealed === false) setModal(current => current || "setup");
   }
   async function submitUnlock(event) {
@@ -255,7 +260,27 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       setProviderTestResults(values => ({...values,[id]:{id,status:"unavailable",description:error.message}}));
     } finally { providerOperation.current = false; setProviderTestingId(""); }
   }
-  useEffect(() => { getProviders().then(applyProviderConfig).catch(() => {}); }, []);
+  useEffect(() => { getProviders().then(applyProviderConfig).catch(() => setGate("")); }, []);
+  useEffect(() => {
+    if (!browserMode) return;
+    let last = Date.now();
+    const mark = () => { last = Date.now(); };
+    const evs = ["pointerdown", "keydown", "wheel", "touchstart"];
+    evs.forEach(e => addEventListener(e, mark, { passive: true }));
+    const t = setInterval(() => {
+      const cfg = providerSnapshot.current;
+      if (cfg?.keySealed && !cfg.locked && !taskRef.current && Date.now() - last > 30 * 60 * 1000) lockNow();
+    }, 30000);
+    return () => { evs.forEach(e => removeEventListener(e, mark)); clearInterval(t); };
+  }, []);
+  async function lockNow() { try { applyProviderConfig(await lockProviders()); } catch {} }
+  async function resetDevice() {
+    // 忘記 PIN：連同本機草稿一起清除，避免他人藉「重設」看到你的稿件；GitHub 上的文章不受影響。
+    try { await saveProviders({ claude: "" }, false, {}); } catch {}
+    for (const k of ["qingbao-claude-db-v1", "qingbao-claude-providers-v1", "qingbao-archive-paths-v1", "qingbao-archive-saved-v1"]) { try { localStorage.removeItem(k); } catch {} }
+    try { indexedDB.deleteDatabase("qingbao-device-vault"); } catch {}
+    location.reload();
+  }
   const [modal, setModal] = useState(""),
     [confirm, setConfirm] = useState(null),
     [notice, setNotice] = useState(""),
@@ -311,6 +336,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const response =
     state.lastResponse?.documentId === d.id ? state.lastResponse : null;
   const canEdit = state.ready && state.saveState !== "blocked" && !task && !busy;
+  taskRef.current = task;
   const archive = useArchiveAutosave({ ready: browserMode && !!archiveInfo?.ready && state.ready, doc: d, busy: !!task || busy, model: providers.find(p => p.id === "claude")?.model || "", toMarkdown: async doc => (await import("./lib/export.mjs")).toMarkdown(doc) });
   const pw = (values) =>
     patch((x) => ({
@@ -335,6 +361,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     if (followFeed.current && feedRef.current)
       feedRef.current.scrollTop = feedRef.current.scrollHeight;
   }, [events.at(-1)?.id]);
+  useEffect(() => {
+    if (!browserMode || !task) return;
+    return subscribeLive(() => { if (followFeed.current && feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight; });
+  }, [task?.id]);
   async function act(fn) {
     setNotice("");
     setBusy(true);
@@ -601,10 +631,11 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           <ChevronRight size={13} />
         </button>
         <div className="top-tools">
-          {browserMode && <button className="key-chip" onClick={() => setModal(keyLocked ? "unlock" : providerSnapshot.current?.keySealed ? "models" : "setup")} title="金鑰、模型與強度設定">
+          {browserMode && <button className="key-chip" onClick={() => setModal(providerSnapshot.current?.keySealed ? "models" : "setup")} title="金鑰、模型與強度設定">
             <span className={`key-dot ${providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing"}`} aria-hidden="true"/>
             {providerSnapshot.current?.keySealed ? (keyLocked ? "金鑰已上鎖" : `${(providers.find(p => p.id === "claude")?.model || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1").replace(/^\w/, c => c.toUpperCase())} · 強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[providers.find(p => p.id === "claude")?.effort] || "—"}`) : "設定金鑰"}
           </button>}
+          {browserMode && providerSnapshot.current?.keySealed && !keyLocked && <button className="lock-button" onClick={lockNow} disabled={!!task} title={task ? "任務執行中無法上鎖" : "立即上鎖，需再輸入 PIN 才能進入"}><Lock size={13}/>上鎖</button>}
           {browserMode && <button className={`archive-chip ${archive.status.state}`} onClick={() => setModal("archive")} title="文章紀錄與 GitHub 雲端存檔">
             <Cloud size={14} aria-hidden="true"/>
             {!archiveInfo?.configured ? "雲端存檔" : archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "error" ? "存檔失敗" : "文章紀錄"}
@@ -860,7 +891,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <p>{conversationSummary(e.summary)}</p>
               </article>
             ))}
-            {task && (
+            {task && browserMode && presentation.active && <LiveActivity stage={statusText} detail={presentation.detail}/>}
+            {task && !(browserMode && presentation.active) && (
               <div className="chat-working" role="status">
                 <Activity size={13} />
                 <div>
@@ -900,7 +932,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               if (command.trim()) run("discuss", command);
             }}
           >
-            {!guest && browserMode && keyLocked && <div className="connection-help"><span>Claude 金鑰已上鎖。</span><Button type="button" variant="primary" onClick={() => setModal("unlock")}>輸入 PIN 解鎖</Button></div>}
+            {!guest && browserMode && keyLocked && <div className="connection-help"><span>Claude 金鑰已上鎖。</span><Button type="button" variant="primary" onClick={() => setGate("unlock")}>輸入 PIN 解鎖</Button></div>}
             {!guest && !providers.some(p => p.configured) && <div className="connection-help">{browserMode ? <><span>還沒連接 Claude。</span><Button type="button" variant="primary" onClick={() => setModal("setup")}>設定金鑰</Button></> : <span>請由「工具與設定 → 管理接力」設定免費雲端金鑰。</span>}</div>}
             {paused && <JobRecovery presentation={presentation} busy={busy || stopBusy} checkpointDetail={pausedDraftDetail} onRetry={() => act(state.retryTask)} onResume={() => act(state.resumeTask)}/>}
             <textarea
@@ -1292,8 +1324,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         {providerError && <Notice type="danger">{providerError}</Notice>}
         <div className="dialog-actions"><Button disabled={providerSaving || !!providerTestingId} onClick={() => { resetProviderDraft(); setModal(""); }}>取消變更</Button><Button variant="primary" busy={providerSaving} disabled={!!providerTestingId || !freeConfirmed || providers.length===0 || (browserMode && Object.values(apiKeys).some(v => typeof v === "string" && v.trim()) && keyPin.length < 6)} onClick={persistProviderDraft}>儲存接力設定</Button></div></>}
       </Dialog>}
+      {browserMode && gate === "loading" && <div className="gate-backdrop" aria-hidden="true"/>}
+      {browserMode && (gate === "unlock" || gate === "set") && <EntryGate mode={gate} onReset={resetDevice} onPass={saved => { applyProviderConfig(saved); setModal(""); setNotice(gate === "set" ? "已設定進站 PIN；之後每次進入都需輸入。" : ""); }}/>}
       {modal === "archive" && <ArchivePanel github={archiveInfo} doc={d} autosave={archive} onConfigured={applyProviderConfig} onClose={() => setModal("")}/>}
-      {(modal === "setup" || modal === "models") && <KeySetupWizard mode={modal === "models" ? "models" : "full"} current={providerSnapshot.current} onForgetDevice={async () => { applyProviderConfig(await forgetDevice()); setModal(""); setNotice("已忘記這台裝置。"); }} onDone={saved => { applyProviderConfig(saved); }} onClose={() => setModal("")}/>}
+      {(modal === "setup" || modal === "models") && <KeySetupWizard mode={modal === "models" ? "models" : "full"} current={providerSnapshot.current} onDone={saved => { applyProviderConfig(saved); }} onClose={() => setModal("")}/>}
       {modal === "unlock" && <Dialog title="輸入 PIN 碼解鎖金鑰" onClose={() => setModal("")}>
         <form onSubmit={submitUnlock}>
           <Field label="PIN 碼" hint="Claude API 金鑰以 PIN 加密保存在此瀏覽器。"><input type="password" autoComplete="current-password" aria-label="解鎖 PIN 碼" autoFocus value={unlockPin} onChange={e => setUnlockPin(e.target.value)} disabled={unlocking}/></Field>

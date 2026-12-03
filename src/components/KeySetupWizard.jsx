@@ -35,7 +35,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
   const [models, setModels] = useState([]);
   const [error, setError] = useState("");
   const [choice, setChoice] = useState({});
-  const [pin, setPin] = useState(""), [pin2, setPin2] = useState(""), [agree, setAgree] = useState(false), [remember, setRemember] = useState(true);
+  const [pin, setPin] = useState(""), [pin2, setPin2] = useState(""), [agree, setAgree] = useState(false);
   const [saving, setSaving] = useState(false);
   const keyInput = useRef(null);
 
@@ -76,7 +76,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
   }
 
   const pinProblem = pin.length && pin.length < 6 ? "PIN 碼至少 6 個字元。" : pin2 && pin !== pin2 ? "兩次輸入的 PIN 碼不一樣。" : "";
-  const pinOk = remember ? (!pin || (pin.length >= 6 && pin === pin2)) : pin.length >= 6 && pin === pin2;
+  const pinOk = pin.length >= 6 && pin === pin2;
   const canSave = mode === "models" ? !saving : pinOk && agree && !saving;
 
   async function save() {
@@ -87,14 +87,14 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
       const enabled = { claude: true, claudesonnet: true };
       const saved = mode === "models"
         ? await saveProviders({}, true, { models, effort, enabled })
-        : await saveProviders({ claude: cleanKey }, true, { ...(pin ? { pin } : {}), remember, models, effort, enabled });
+        : await saveProviders({ claude: cleanKey }, true, { pin, remember: false, models, effort, enabled });
       setStep(4);
       onDone?.(saved);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
 
-  const stepNames = mode === "models" ? ["選擇模型與強度"] : ["貼上金鑰", "選擇模型與強度", "保存方式"];
+  const stepNames = mode === "models" ? ["選擇模型與強度"] : ["貼上金鑰", "選擇模型與強度", "設定進站 PIN"];
   const visibleStep = mode === "models" ? 1 : Math.min(step, 3);
 
   // 以 portal 掛到 body，避免被工作台的工具列或卡片疊層蓋住（手機版尤其明顯）。
@@ -161,7 +161,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
           </>}
           {error && <p className="wizard-error" role="alert">{error}</p>}
           <footer className="wizard-actions">
-            {mode === "full" ? <button type="button" className="wizard-ghost" onClick={() => setStep(1)}><ArrowLeft size={16}/>上一步</button> : current?.remembered && onForgetDevice ? <button type="button" className="wizard-ghost" onClick={() => { if (confirm(current?.pinProtected ? "忘記這台裝置後，下次需輸入 PIN 才能使用。確定？" : "忘記這台裝置後，需要重新貼上金鑰。確定？")) onForgetDevice(); }}>忘記這台裝置</button> : <span/>}
+            {mode === "full" ? <button type="button" className="wizard-ghost" onClick={() => setStep(1)}><ArrowLeft size={16}/>上一步</button> : <span/>}
             {mode === "full"
               ? <button type="button" className="wizard-primary" disabled={!models.length} onClick={() => setStep(3)}>下一步<ArrowRight size={16}/></button>
               : <button type="button" className="wizard-primary" disabled={!models.length || !canSave} onClick={save}>{saving ? <><Loader2 size={16} className="spin"/>儲存中…</> : <>儲存設定<Check size={16}/></>}</button>}
@@ -169,17 +169,10 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
         </section>}
 
         {step === 3 && <section className="wizard-body">
-          <label className={`remember-card ${remember ? "on" : ""}`}>
-            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)}/>
-            <span><b>記住這台裝置（建議用於自己的電腦）</b>
-              <small>金鑰用這台瀏覽器內部產生、無法匯出的加密鑰匙保存。之後打開網址就能直接寫作，不用輸入任何密碼。別台電腦需另外設定一次。</small></span>
-          </label>
-          <details className="wizard-help" open={!remember}>
-            <summary>{remember ? "另外設一組 PIN 碼（選用）" : "設定 PIN 碼（必填）"}</summary>
-            <p className="wizard-muted">{remember ? "有 PIN 可在「忘記這台裝置」後不必重貼金鑰。" : "金鑰會用 PIN 加密保存；每次打開網站輸入 PIN 才能使用。"}</p>
-            <input id="claude-pin" className="wizard-input" type="password" autoComplete="new-password" placeholder="至少 6 個字元，建議英文加數字" value={pin} onChange={e => setPin(e.target.value)}/>
-            <input className="wizard-input" type="password" autoComplete="new-password" aria-label="再輸入一次 PIN 碼" placeholder="再輸入一次 PIN 碼" value={pin2} onChange={e => setPin2(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && canSave) save(); }}/>
-          </details>
+          <label className="wizard-label" htmlFor="claude-pin">設定進站 PIN 碼</label>
+          <p className="wizard-muted">之後每次打開網站都要先輸入這組 PIN 才能進入；金鑰、GitHub 權杖都用它加密保存。不知道 PIN 的人看不到你的工作台與文章紀錄。</p>
+          <input id="claude-pin" className="wizard-input" type="password" autoComplete="new-password" placeholder="至少 6 個字元，建議英文加數字" value={pin} onChange={e => setPin(e.target.value)}/>
+          <input className="wizard-input" type="password" autoComplete="new-password" aria-label="再輸入一次 PIN 碼" placeholder="再輸入一次 PIN 碼" value={pin2} onChange={e => setPin2(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && canSave) save(); }}/>
           {pinProblem && <p className="wizard-error">{pinProblem}</p>}
           <label className="wizard-agree"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)}/>我了解：使用量依我的 Anthropic 帳號計費。</label>
           {error && <p className="wizard-error" role="alert">{error}</p>}
@@ -192,7 +185,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
         {step === 4 && <section className="wizard-body wizard-done">
           <span className="wizard-done-mark"><Sparkles size={28}/></span>
           <h3>設定完成</h3>
-          <p>{mode === "models" ? "新的模型與強度已生效，下一個任務開始使用。" : remember ? "已記住這台裝置，下次打開直接可用。現在可以按左側「找主題」開始寫作。" : "金鑰已用 PIN 加密存在這台裝置。現在可以按左側「找主題」開始寫作。"}</p>
+          <p>{mode === "models" ? "新的模型與強度已生效，下一個任務開始使用。" : "金鑰已用 PIN 加密存在這台裝置；下次打開網站輸入 PIN 即可進入。現在可以按左側「找主題」開始寫作。"}</p>
           <button type="button" className="wizard-primary" onClick={onClose}>開始使用<ArrowRight size={16}/></button>
         </section>}
       </div>
