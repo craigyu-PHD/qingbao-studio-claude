@@ -5,9 +5,23 @@ export function browserDatabase(storage = globalThis.localStorage) {
   let state;
   try { state = JSON.parse(storage?.getItem(KEY) || "null"); } catch { state = null; }
   state ||= { workspaces: {}, activity: {}, jobs: {} };
+  const HEAVY = ["grounding", "qualityOriginals", "qualityFailures", "researchOutput", "outlineCandidate", "outlineFormatCandidate", "qualityCandidate", "rejectedCheckpoint", "sectionRepair"];
+  const slim = j => {
+    if (!["complete", "cancelled"].includes(j.status)) return j;
+    try { const d = JSON.parse(j.data); for (const k of HEAVY) delete d[k]; return { ...j, data: JSON.stringify(d) }; } catch { return j; }
+  };
+  const byAge = () => Object.values(state.jobs).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const persist = () => {
-    try { storage?.setItem(KEY, JSON.stringify(state)); }
-    catch { throw Error("瀏覽器儲存空間已滿，請先下載完整備份並清理舊稿。"); }
+    for (const j of Object.values(state.jobs)) state.jobs[j.id] = slim(j);
+    for (let attempt = 0; ; attempt++) {
+      try { storage?.setItem(KEY, JSON.stringify(state)); return; }
+      catch {
+        // 空間不足時先丟最舊的任務紀錄（稿件本身保留），仍不足才回報。
+        const old = byAge().slice(1).pop();
+        if (!old || attempt > 10) throw Error("瀏覽器儲存空間已滿，請先下載完整備份並清理舊稿。");
+        delete state.jobs[old.id];
+      }
+    }
   };
   const actKey = (owner, doc) => `${owner}\u0000${doc}`;
 
@@ -47,9 +61,8 @@ export function browserDatabase(storage = globalThis.localStorage) {
     if (s.startsWith("INSERT INTO local_jobs")) {
       const [id, task_id, status, data, updated_at] = args;
       state.jobs[id] = { id, task_id, status, data, updated_at };
-      // 只保留最近 30 筆任務紀錄，避免佔滿儲存空間。
-      const ids = Object.values(state.jobs).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(j => j.id);
-      for (const old of ids.slice(30)) delete state.jobs[old];
+      // 只保留最近 5 筆任務紀錄，避免佔滿儲存空間。
+      for (const old of byAge().slice(5)) delete state.jobs[old.id];
       persist(); return { changes: 1 };
     }
     if (s.startsWith("UPDATE local_jobs SET status='paused'")) {

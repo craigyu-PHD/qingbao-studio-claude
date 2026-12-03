@@ -257,7 +257,8 @@ export class JobRunner {
       tried.add(id); job.provider = id; job.model = PROVIDERS[id].model; this.save(job);
       const useResponseSchema = id === "gemini" && !!responseSchema && job.structuredSchemaUnsupported?.[id] !== true;
       try {
-        const input = typeof prompt === "string" ? prompt : id === "gemini" ? prompt.full : prompt.compact;
+        // Gemini 與 Claude（長 context）送完整作者規範與材料；其他小型免費槽用壓縮版。
+        const input = typeof prompt === "string" ? prompt : id === "gemini" || providerCredentialId(id) === "claude" ? prompt.full : prompt.compact;
         if (providerCredentialId(id) === "groq" && utf8Bytes(input) > GROQ_INPUT_BYTE_LIMIT) {
           job.errors[id] = `本篇輸入超過 ${PROVIDERS[id].name} 免費額度的保守 ${GROQ_INPUT_BYTE_LIMIT} bytes 門檻；已保留完整材料，請等待其他可用文字供應商額度恢復。`;
           this.save(job);
