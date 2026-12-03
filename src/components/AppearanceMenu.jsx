@@ -36,7 +36,7 @@ export function useAppearance() {
   return { accent, setAccent, surface, setSurface };
 }
 
-export default function AppearanceMenu({ theme, setTheme, accent, setAccent, surface, setSurface }) {
+export default function AppearanceMenu({ theme, setTheme, accent, setAccent, surface, setSurface, fontScale = 1, setFontScale }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const box = useRef(null), pop = useRef(null);
@@ -51,10 +51,16 @@ export default function AppearanceMenu({ theme, setTheme, accent, setAccent, sur
   }, [open]);
   const current = ACCENTS.find(a => a[0] === accent) || ACCENTS[0];
   return <div className="appearance" ref={box}>
-    <button type="button" className="appearance-trigger" aria-haspopup="dialog" aria-expanded={open} title="配色與底色" onClick={() => setOpen(v => !v)}>
-      <Palette size={15}/><i style={{ background: `linear-gradient(135deg, ${current[2]}, ${current[3]})` }}/><span>配色</span>
+    <button type="button" className="appearance-trigger" aria-haspopup="dialog" aria-expanded={open} title="配色、底色與字級" onClick={() => setOpen(v => !v)}>
+      <Palette size={16}/><i style={{ background: `linear-gradient(135deg, ${current[2]}, ${current[3]})` }}/>
     </button>
     {open && pos && createPortal(<div ref={pop} className="appearance-pop" role="dialog" aria-label="配色與底色" style={{ top: pos.top, right: pos.right }}>
+      {setFontScale && <><b>字級</b>
+      <div className="font-row">
+        <button type="button" aria-label="縮小字級" disabled={fontScale <= 0.7} onClick={() => setFontScale(n => Math.max(0.7, Math.round((n - 0.1) * 10) / 10))}>A−</button>
+        <button type="button" aria-label="還原字級" onClick={() => setFontScale(1)}>{Math.round(fontScale * 100)}%</button>
+        <button type="button" aria-label="放大字級" disabled={fontScale >= 2} onClick={() => setFontScale(n => Math.min(2, Math.round((n + 0.1) * 10) / 10))}>A＋</button>
+      </div></>}
       <b>底色</b>
       <div className="surface-grid">
         {SURFACES.map(([mode, id, label, bg, card]) => {

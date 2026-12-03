@@ -775,3 +775,77 @@ html[data-accent="crimson"][data-theme="dark"] .appearance-pop { --vermilion: #f
 html[data-accent="rose"][data-theme="dark"] .appearance-pop { --vermilion: #fb7185; }
 html[data-accent="violet"][data-theme="dark"] .appearance-pop { --vermilion: #a78bfa; }
 html[data-accent="graphite"][data-theme="dark"] .appearance-pop { --vermilion: #cbd5e1; }
+
+/* ===== 第九版：單排整合工具列＋三方塊頂天立地 =====
+   上方只留一排 48px：品牌｜四步驟（小膠囊）｜研究範圍（兩個下拉）｜來源跑馬燈｜圖示工具。收合後整排消失，只剩 20px 展開把手。 */
+html .studio.v9.workbench-continuous > .topbar.qb-bar { display: flex !important; flex-wrap: nowrap; align-items: center; gap: 10px; height: 48px; min-height: 48px; padding: 0 10px 0 14px !important; margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; overflow: visible; }
+.qb-bar .brand { display: flex; align-items: center; gap: 8px; flex: none; }
+.qb-bar .brand-mark { width: 26px !important; height: 26px !important; border-radius: 8px; }
+html .studio.v9.workbench-continuous .qb-bar .brand strong { font-size: 15px; letter-spacing: .04em; }
+.conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 18%, transparent); }
+.conn-dot.on { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 18%, transparent); }
+
+.qb-steps { display: flex; align-items: center; gap: 2px; flex: none; padding: 3px; border-radius: 999px; background: var(--inset); border: 1px solid var(--line); }
+.qb-steps span { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 4px; border-radius: 999px; font-size: 12.5px; font-weight: 650; color: var(--muted); white-space: nowrap; transition: background .2s, color .2s; }
+.qb-steps span i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font: 750 10.5px var(--font-ui); font-style: normal; background: var(--panel); border: 1px solid var(--border); }
+.qb-steps span[data-state="current"] { color: var(--on-accent); background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); box-shadow: 0 6px 14px -8px var(--vermilion); }
+.qb-steps span[data-state="current"] i { background: rgba(255, 255, 255, .25); border-color: rgba(255, 255, 255, .55); color: var(--on-accent); }
+.qb-steps span[data-state="done"] { color: var(--text); }
+.qb-steps span[data-state="done"] i { background: var(--green); border-color: var(--green); color: #fff; }
+
+.qb-scope { display: flex; gap: 4px; flex: none; margin: 0; padding: 0; border: 0; min-width: 0; }
+html .studio.v9.workbench-continuous .qb-scope select { height: 30px; padding: 0 26px 0 10px; border-radius: 9px; border: 1px solid var(--border); background-color: var(--panel); color: var(--text); font-size: 12.5px; font-weight: 650; cursor: pointer; }
+
+html .studio.v9.workbench-continuous .qb-bar .activity-marquee { flex: 1 1 auto; min-width: 140px; height: 32px; min-height: 32px; margin: 0; padding: 0 4px; gap: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--inset); box-shadow: none; overflow: hidden; }
+html .studio.v9.workbench-continuous .qb-bar .activity-marquee > strong { flex: 0 1 auto; max-width: 30%; font-size: 12.5px; color: var(--vermilion); }
+html .studio.v9.workbench-continuous .qb-bar .marquee-window { flex: 1 1 0; min-width: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 20px), transparent); }
+html .studio.v9.workbench-continuous .qb-bar .marquee-track { font-size: 12.5px; }
+html .studio.v9.workbench-continuous .qb-bar .evidence-backup { flex: none; height: 24px; min-height: 24px; padding: 0 9px; border: 0; border-radius: 7px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; }
+html .studio.v9.workbench-continuous .qb-bar .elapsed-time { flex: none; font: 650 12px ui-monospace, Menlo, monospace; color: var(--muted); }
+
+.qb-tools { display: flex; align-items: center; gap: 2px; flex: none; }
+html .studio.v9.workbench-continuous .qb-tools > button, html .studio.v9.workbench-continuous .qb-tools .appearance-trigger { position: relative; display: inline-grid; grid-auto-flow: column; place-items: center; gap: 5px; height: 34px; min-width: 34px; padding: 0 8px; border-radius: 10px; border: 0; background: transparent; color: var(--muted); box-shadow: none; font-size: 13px; font-weight: 700; cursor: pointer; transform: none; transition: background .15s, color .15s; }
+html .studio.v9.workbench-continuous .qb-tools > button:hover:not(:disabled), html .studio.v9.workbench-continuous .qb-tools .appearance-trigger:hover { background: var(--inset); color: var(--vermilion); transform: none; box-shadow: none; }
+html .studio.v9.workbench-continuous .qb-tools > button:disabled { opacity: .4; cursor: default; }
+.qb-tools .appearance-trigger i { position: absolute; right: 5px; bottom: 5px; width: 9px; height: 9px; box-shadow: 0 0 0 2px var(--panel); }
+.qb-tools .key-icon em, .qb-tools .archive-icon em { position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 2px var(--panel); }
+.qb-tools .key-icon em.missing { background: var(--amber); }
+.qb-tools .key-icon em.locked { background: var(--muted); }
+.qb-tools .archive-icon.saving em { background: var(--vermilion); }
+.qb-tools .archive-icon:is(.auth, .error) em { background: var(--red); }
+html .studio.v9.workbench-continuous .qb-tools > .export-icon { margin-left: 4px; padding: 0 12px; color: var(--on-accent); background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); }
+html .studio.v9.workbench-continuous .qb-tools > .export-icon:hover:not(:disabled) { color: var(--on-accent); background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); filter: brightness(1.08); }
+html .studio.v9.workbench-continuous .qb-tools > .collapse-top { margin-left: 2px; border: 1px solid var(--border); }
+.font-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 4px; }
+.font-row button { height: 32px; border-radius: 9px; border: 1px solid var(--border); background: var(--inset); color: var(--text); font-weight: 750; font-size: 13px; cursor: pointer; }
+.font-row button:hover:not(:disabled) { border-color: var(--vermilion); color: var(--vermilion); }
+.font-row button:disabled { opacity: .4; }
+
+/* 收合：只剩置中小把手 */
+html .studio.v9.workbench-continuous > .expand-handle { align-self: center; display: inline-flex; align-items: center; gap: 3px; height: 18px; margin: 0; padding: 0 12px; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 10px 10px; background: var(--panel); color: var(--muted); font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-sm); flex: none; }
+html .studio.v9.workbench-continuous > .expand-handle:hover { color: var(--vermilion); }
+
+/* 三個方塊：盡量大、四周留白最少、標題列精簡 */
+html .studio.v9.workbench-continuous .workspace-layout { padding: 8px 8px 8px; gap: 8px; flex: 1 1 auto; min-height: 0; }
+html .studio.v9.workbench-continuous[data-top="collapsed"] .workspace-layout { padding-top: 4px; }
+html .studio.v9.workbench-continuous .workspace-layout>.panel { border-radius: 16px; border-width: 1px; }
+html .studio.v9.workbench-continuous .panel-title { padding: 8px 12px; min-height: 0; }
+html .studio.v9.workbench-continuous .panel-icon { width: 28px; height: 28px; border-radius: 9px; }
+html .studio.v9.workbench-continuous .panel-icon svg { width: 15px; height: 15px; }
+html .studio.v9.workbench-continuous .panel-kicker { font-size: calc(10.5px * var(--ui-scale, 1)); margin-bottom: 0; }
+html .studio.v9.workbench-continuous .panel-title h2 { font-size: calc(15px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .panel-reset { height: 26px; }
+
+@media (max-width: 1280px) {
+  .qb-bar .brand strong, .qb-tools > .export-icon { font-size: 0 !important; }
+  .qb-bar .brand strong { display: none; }
+  .qb-steps span { padding: 0 8px 0 4px; }
+}
+@media (max-width: 760px) {
+  html .studio.v9.workbench-continuous > .topbar.qb-bar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  html .studio.v9.workbench-continuous .qb-bar .activity-marquee { min-width: 200px; }
+}
+@media (max-width: 1600px) {
+  html .studio.v9.workbench-continuous [data-panel="outline"] .panel-reset { font-size: 0; gap: 0; padding: 0 7px; }
+  html .studio.v9.workbench-continuous [data-panel="outline"] .panel-title { flex-wrap: nowrap; }
+}

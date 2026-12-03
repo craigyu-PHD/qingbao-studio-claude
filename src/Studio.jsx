@@ -34,6 +34,8 @@ import {
   Minimize2,
   ChevronsUp,
   ChevronsDown,
+  KeyRound,
+  LayoutGrid,
 } from "lucide-react";
 import AppearanceMenu, { useAppearance } from "./components/AppearanceMenu.jsx";
 import {
@@ -641,133 +643,26 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       }}
     >
       <div className="aurora" aria-hidden="true"><i/><i/><i/></div>
-      <header className="topbar">
+      {topCollapsed ? (
+        <button type="button" className="expand-handle" onClick={() => setTopCollapsed(false)} title="展開上方工具列" aria-label="展開上方工具列"><ChevronsDown size={13}/>展開</button>
+      ) : (
+      <header className="topbar qb-bar">
         <div className="brand">
           <img className="brand-mark" src={intelligenceMark} alt="青報寫作室圖示"/>
           <strong>青報寫作室</strong>
-          <span className="version-dot">{cloud ? "網路版" : browserMode ? "Claude 版" : "本機版"}</span>
+          <i className={"conn-dot " + (connected ? "on" : "")} title={(connected ? "已就緒" : "啟動中") + "・" + (state.saveState === "saved" ? "已儲存" : state.saveState === "saving" ? "儲存中" : state.saveState === "blocked" ? "儲存受阻" : "連接中")}/>
         </div>
-        <button className="document-switch" onClick={() => setModal("library")}>
-          <FolderOpen size={15} />
-          <span>{d.title || "未命名稿件"}</span>
-          <ChevronRight size={13} />
-        </button>
-        <div className="top-tools">
-          {browserMode && <button className="key-chip" onClick={() => setModal(providerSnapshot.current?.keySealed ? "models" : "setup")} title="金鑰、模型與強度設定">
-            <span className={`key-dot ${providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing"}`} aria-hidden="true"/>
-            {providerSnapshot.current?.keySealed ? (keyLocked ? "金鑰已上鎖" : `${(providers.find(p => p.id === "claude")?.model || "").replace(/^claude-/, "").replace(/-(\d+)-(\d+)$/, " $1.$2").replace(/-(\d+)$/, " $1").replace(/^\w/, c => c.toUpperCase())} · 強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[providers.find(p => p.id === "claude")?.effort] || "—"}`) : "設定金鑰"}
-          </button>}
-          {browserMode && providerSnapshot.current?.keySealed && !keyLocked && <button className="lock-button" onClick={lockNow} disabled={!!task} title={task ? "任務執行中無法上鎖" : "立即上鎖，需再輸入 PIN 才能進入"}><Lock size={13}/>上鎖</button>}
-          {browserMode && <button className={`archive-chip ${archive.status.state}`} onClick={() => setModal("archive")} title="文章紀錄與 Google 雲端硬碟存檔">
-            <Cloud size={14} aria-hidden="true"/>
-            {archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "auth" ? "點此重新連接 Google" : archive.status.state === "error" ? "存檔失敗" : "文章紀錄"}
-          </button>}
-          {cloud && identity && <button className="overview-button cloud-identity-button" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
-          {cloud && identity && <button className="overview-button cloud-logout-button" disabled={busy || !state.ready} onClick={logout}>登出</button>}
-          <div className="font-controls" role="group" aria-label="統一字級">
-            <button
-              title="縮小所有文字"
-              aria-label="縮小字級"
-              disabled={fontScale <= 0.7}
-              onClick={() =>
-                setFontScale((n) =>
-                  Math.max(0.7, Math.round((n - 0.1) * 10) / 10),
-                )
-              }
-            >
-              A−
-            </button>
-            <button
-              title="還原字級"
-              aria-label="還原字級"
-              onClick={() => setFontScale(1)}
-            >
-              {Math.round(fontScale * 100)}%
-            </button>
-            <button
-              title="放大所有文字"
-              aria-label="放大字級"
-              disabled={fontScale >= 2}
-              onClick={() =>
-                setFontScale((n) =>
-                  Math.min(2, Math.round((n + 0.1) * 10) / 10),
-                )
-              }
-            >
-              A＋
-            </button>
-          </div>
-          <button
-            className="overview-button"
-            onClick={() => setModal("task-status")}
-            aria-label="查看任務狀態"
-          >
-            <Activity size={13} />
-            任務狀態
-          </button>
-          <button className="restart-button" onClick={clearWorkspace} disabled={busy || !state.ready || state.saveState === "blocked"} title="保存上一稿、停止本次任務並開始空白新稿"><RefreshCw size={13}/>清空重來</button>
-          {previousDraft && <button className="undo-restart" disabled={!canEdit || busy} onClick={() => act(async () => {await state.flush();state.selectDoc(previousDraft);setPreviousDraft(null);setNotice("已復原上一稿。");})}>復原上一稿</button>}
-          <span className={"connection " + (connected ? "online" : "")}>
-            <i />
-            {cloud || browserMode ? (connected ? "已就緒" : "啟動中") : (connected ? "本機已連接" : "連接本機中")}
-          </span>
-          <span className="sync">
-            {state.saveState === "saved"
-              ? state.cloud
-                ? "已儲存"
-                : "已儲存"
-              : state.saveState === "saving"
-                ? "儲存中"
-                : state.saveState === "blocked"
-                  ? "儲存受阻"
-                  : "連接中"}
-          </span>
-          <IconButton
-            icon={theme === "dark" ? Sun : Moon}
-            label={theme === "dark" ? "切換明亮模式" : "切換暗黑模式"}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          />
-          {browserMode && <AppearanceMenu theme={theme} setTheme={setTheme} {...appearance}/>}
-          <button type="button" className="collapse-top" aria-expanded={!topCollapsed} title={topCollapsed ? "展開寫作步驟與研究範圍" : "收合寫作步驟與研究範圍，讓對話區更高"} onClick={() => setTopCollapsed(v => !v)}>{topCollapsed ? <ChevronsDown size={15}/> : <ChevronsUp size={15}/>}<span>{topCollapsed ? "展開" : "收合"}</span></button>
-          <IconButton
-            icon={Settings2}
-            label="工具與設定"
-            onClick={() => openSessionPanel("settings")}
-          />
-          <Button
-            icon={FileDown}
-            disabled={!d.body.trim() || !d.title.trim()}
-            onClick={() => setModal("export")}
-          >
-            匯出
-          </Button>
-        </div>
-      </header>
-      <div className="workflow-shell" data-collapsed={topCollapsed} inert={topCollapsed}><div>
-      <nav className="workflow-bar" aria-label="寫作進度">
-        {[
-          ["主題", flow.selected, "找題、選定候選題"],
-          ["大綱", flow.planned, "四小標八段，核准"],
-          ["全文", flow.drafted, "撰寫八個段落"],
-          ["檢核", flow.reviewed, "查證與品質評分"],
-        ].map(([label, done, hint], i) => (
-          <span key={label} aria-current={i === currentStep ? "step" : undefined} data-state={done ? "done" : i === currentStep ? "current" : "wait"} className={"workflow-step step-arrow " + (done ? "complete done " : "") + (i === currentStep ? "current" : !done ? "wait" : "")}>
-            <i>{done ? <Check size={11} /> : i + 1}</i>
-            <b>{label}</b>
-            <small className="step-hint">{done ? "已完成" : i === currentStep ? hint : hint}</small>
-          </span>
-        ))}
-        <section className="research-scope scope-inline" aria-label="本篇研究範圍">
-          <span className="scope-label" title={d.column === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"}><BookOpen size={14}/><strong>研究範圍</strong></span>
-          <fieldset disabled={!canEdit || busy}>
-            <div className="column-tabs" role="group" aria-label="選擇專欄">{["兩岸論壇", "國際瞭望"].map(column => <button key={column} aria-pressed={d.column === column} onClick={() => patch({column})}>{column}</button>)}</div>
-            <div className="period-options" role="group" aria-label="研究期間">{[7,14,30,90,180,365].map(days => <button key={days} aria-pressed={w.days === days} onClick={() => pw({days})}>{days}天</button>)}</div>
-          </fieldset>
-        </section>
-      </nav>
-      </div></div>
-      <div className="activity-row">
-        {topCollapsed && <span className="mini-steps" aria-label="寫作進度">{["主題","大綱","全文","檢核"].map((label, i) => <b key={label} data-state={[flow.selected, flow.planned, flow.drafted, flow.reviewed][i] ? "done" : i === currentStep ? "current" : "wait"}>{i + 1} {label}</b>)}</span>}
+        <nav className="qb-steps" aria-label="寫作進度">
+          {[["主題", flow.selected], ["大綱", flow.planned], ["全文", flow.drafted], ["檢核", flow.reviewed]].map(([label, done], i) => (
+            <span key={label} aria-current={i === currentStep ? "step" : undefined} data-state={done ? "done" : i === currentStep ? "current" : "wait"}>
+              <i>{done ? <Check size={10}/> : i + 1}</i>{label}
+            </span>
+          ))}
+        </nav>
+        <fieldset className="qb-scope" disabled={!canEdit || busy} aria-label="本篇研究範圍" title={d.column === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"}>
+          <select aria-label="選擇專欄" value={d.column} onChange={e => patch({column: e.target.value})}>{["兩岸論壇", "國際瞭望"].map(c => <option key={c}>{c}</option>)}</select>
+          <select aria-label="研究期間" value={w.days} onChange={e => pw({days: Number(e.target.value)})}>{[7,14,30,90,180,365].map(n => <option key={n} value={n}>近 {n} 天</option>)}</select>
+        </fieldset>
         <div className="activity-marquee" aria-label="搜尋與證據跑馬燈">
           <button
             className="evidence-backup"
@@ -820,10 +715,24 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             </>
           )}
         </div>
-        <button className="reset-layout" onClick={layout.reset}>
-          還原版面
-        </button>
-      </div>
+        <div className="qb-tools">
+          <button className="doc-icon" onClick={() => setModal("library")} title={"稿件：" + (d.title || "未命名稿件")} aria-label="切換稿件"><FolderOpen size={16}/></button>
+          {browserMode && <button className="key-icon" onClick={() => setModal(providerSnapshot.current?.keySealed ? "models" : "setup")} title={providerSnapshot.current?.keySealed ? (keyLocked ? "金鑰已上鎖" : `模型：${(providers.find(p => p.id === "claude")?.model || "").replace(/^claude-/, "")} · 強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[providers.find(p => p.id === "claude")?.effort] || "—"}`) : "設定金鑰"} aria-label="金鑰、模型與強度設定"><KeyRound size={16}/><em className={`key-dot ${providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing"}`}/></button>}
+          {browserMode && <button className={`archive-icon ${archive.status.state}`} onClick={() => setModal("archive")} title={"文章紀錄・" + (archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "auth" ? "點此重新連接 Google" : archive.status.state === "error" ? "存檔失敗" : "Google 雲端硬碟")} aria-label="文章紀錄與 Google 雲端硬碟存檔"><Cloud size={16}/>{archive.status.state !== "idle" && <em/>}</button>}
+          {browserMode && providerSnapshot.current?.keySealed && !keyLocked && <button onClick={lockNow} disabled={!!task} title={task ? "任務執行中無法上鎖" : "立即上鎖，需再輸入 PIN 才能進入"} aria-label="上鎖"><Lock size={16}/></button>}
+          {cloud && identity && <button className="overview-button cloud-identity-button" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
+          {cloud && identity && <button className="overview-button cloud-logout-button" disabled={busy || !state.ready} onClick={logout}>登出</button>}
+          <button onClick={() => setModal("task-status")} title="任務狀態" aria-label="查看任務狀態"><Activity size={16}/></button>
+          <button onClick={clearWorkspace} disabled={busy || !state.ready || state.saveState === "blocked"} title="清空重來：保存上一稿、停止本次任務並開始空白新稿" aria-label="清空重來"><RefreshCw size={16}/></button>
+          {previousDraft && <button disabled={!canEdit || busy} title="復原上一稿" aria-label="復原上一稿" onClick={() => act(async () => {await state.flush();state.selectDoc(previousDraft);setPreviousDraft(null);setNotice("已復原上一稿。");})}><History size={16}/></button>}
+          <button onClick={layout.reset} title="還原三欄版面" aria-label="還原版面"><LayoutGrid size={16}/></button>
+          <AppearanceMenu theme={theme} setTheme={setTheme} {...appearance} fontScale={fontScale} setFontScale={setFontScale}/>
+          <button onClick={() => openSessionPanel("settings")} title="工具與設定" aria-label="工具與設定"><Settings2 size={16}/></button>
+          <button className="export-icon" disabled={!d.body.trim() || !d.title.trim()} onClick={() => setModal("export")} title="匯出" aria-label="匯出"><FileDown size={16}/>匯出</button>
+          <button className="collapse-top" onClick={() => setTopCollapsed(true)} title="收合工具列，三個方塊頂天立地" aria-label="收合工具列"><ChevronsUp size={16}/></button>
+        </div>
+      </header>
+      )}
       {(state.saveState === "blocked" || state.conflict) && (
         <div className="workspace-alert" role="alert">
           <span>
