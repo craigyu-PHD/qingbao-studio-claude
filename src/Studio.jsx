@@ -76,7 +76,7 @@ import { cloud, browserMode, getProviders, saveProviders, testProviderConnection
 import InlinePlan from "./components/InlinePlan.jsx";
 import KeySetupWizard from "./components/KeySetupWizard.jsx";
 import ArchivePanel, { useArchiveAutosave } from "./components/ArchivePanel.jsx";
-import LiveActivity from "./components/LiveActivity.jsx";
+import LiveActivity, { WritingProgress } from "./components/LiveActivity.jsx";
 import EntryGate from "./components/EntryGate.jsx";
 import { subscribeLive } from "./lib/live-feed.mjs";
 import { exportSignature } from "./lib/export-contract.mjs";
@@ -310,6 +310,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     [selection, setSelection] = useState(null),
     [revisionText, setRevisionText] = useState(""),
     [activePanel, setActivePanel] = useState(null),
+    [polishText, setPolishText] = useState(""),
     [fontScale, setFontScale] = useState(() => {
       try {
         const n = Number(localStorage.getItem("qingbao-font-scale-v8"));
@@ -635,7 +636,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         panel.style.setProperty("--mx", `${e.clientX - r.left}px`);
         panel.style.setProperty("--my", `${e.clientY - r.top}px`);
       }}
-      data-focused={activePanel || "overview"}
+      data-active-panel={activePanel || "overview"}
       data-resizing={layout.dragging}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !modal && !confirm)
@@ -653,7 +654,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           <i className={"conn-dot " + (connected ? "on" : "")} title={(connected ? "已就緒" : "啟動中") + "・" + (state.saveState === "saved" ? "已儲存" : state.saveState === "saving" ? "儲存中" : state.saveState === "blocked" ? "儲存受阻" : "連接中")}/>
         </div>
         <nav className="qb-steps" aria-label="寫作進度">
-          {[["主題", flow.selected], ["大綱", flow.planned], ["全文", flow.drafted], ["檢核", flow.reviewed]].map(([label, done], i) => (
+          {[["主題", flow.selected], ["大綱", flow.planned], ["全文", flow.drafted], ["潤飾", flow.reviewed]].map(([label, done], i) => (
             <span key={label} aria-current={i === currentStep ? "step" : undefined} data-state={done ? "done" : i === currentStep ? "current" : "wait"}>
               <i>{done ? <Check size={10}/> : i + 1}</i>{label}
             </span>
@@ -908,7 +909,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <Search size={12} />
                 找主題
               </button>
-              <span>{task ? statusText : busy ? "正在送出" : "Enter 送出"}</span>
+              <span>{task ? "AI 處理中，進度見上方" : busy ? "正在送出" : "Enter 送出 · Shift+Enter 換行"}</span>
               <button
                 className="send-button"
                 type="submit"
@@ -957,7 +958,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           style={layout.panelStyle("editor")}
           {...panelFocus("editor")}
         >
-          <PanelTitle icon={PenLine} kicker="步驟 3–4 · 全文與檢核" title="撰寫全文" onReset={() => layout.resetPanel("editor")}>
+          <PanelTitle icon={PenLine} kicker="步驟 3–4 · 全文與潤飾" title="撰寫全文" onReset={() => layout.resetPanel("editor")}>
             <span className="word-count">
               {countWords(preview?.body ?? d.body)} 字 ·{" "}
               {paragraphs(preview?.body ?? d.body).length} 段
@@ -969,6 +970,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             />
 
           </PanelTitle>
+          {task && ["draft", "compose", "revise"].includes(task.action) && presentation.active && <WritingProgress action={task.action} sections={groupsCompleted} stage={statusText}/>}
           <A4Editor
             editPlanFields={false}
             doc={d}
@@ -1025,9 +1027,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                       ? "待審草稿 · 可圈選修訂或手動編輯"
                       : "直接編輯文字 · 圈選交給 AI 修訂"}
             </span>
-            <button onClick={() => setModal("quality")}>
-              <ShieldCheck size={14} />
-              品質檢核 {w.quality ? flow.quality.current ? `${flow.quality.total}/100${flow.quality.readyForSubmission ? "" : " · 未通過"}` : "· 需重檢" : ""}
+            <button className="polish-button" disabled={!d.body?.trim()} onClick={() => setModal("polish")}>
+              <Sparkles size={14} />
+              潤飾修改
             </button>
           </footer>
           {layout.panelSeparator("editor")}
@@ -1189,6 +1191,22 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           ) : (
             <p>AI 回填正文前，會自動保留原稿；恢復版本前也會留下目前正文。</p>
           )}
+        </Dialog>
+      )}
+      {modal === "polish" && (
+        <Dialog title="潤飾修改" onClose={() => setModal("")}>
+          <p className="polish-lead">全文產出時已自動做過作者指紋潤飾與初步檢核。這裡告訴 AI 你還想怎麼改；原稿會先存入版本紀錄。</p>
+          <div className="polish-chips">
+            {["整體再精煉，刪掉空話與重複", "加強論證：補足因果機制與代價權衡", "語氣更冷靜客觀，去掉形容詞堆砌", "結論更有力，由前文推導出我國因應", "句子長短交錯，同段複句多用分號"].map(t => <button type="button" key={t} onClick={() => setPolishText(v => v.trim() ? `${v.trim()}\n${t}` : t)}>{t}</button>)}
+          </div>
+          <textarea className="polish-input" rows={5} value={polishText} onChange={e => setPolishText(e.target.value)} placeholder="例如：第三段的數據太多，改成說明對我國的影響；標題再有力一點。"/>
+          <div className="dialog-actions">
+            <Button variant="ghost" icon={ShieldCheck} onClick={() => setModal("quality")}>進階：逐句來源查核</Button>
+            <Button variant="primary" icon={Sparkles} disabled={!connected || !canEdit || busy || !polishText.trim()} onClick={() => act(async () => {
+              await state.runTask("revise", `請依作者指紋與論事規格潤飾修改全文，修改後自行依七道門檻複查。作者意見：${polishText.trim()}`);
+              setPolishText(""); setActivePanel("editor"); setModal("");
+            })}>開始潤飾</Button>
+          </div>
         </Dialog>
       )}
       {modal === "quality" && (

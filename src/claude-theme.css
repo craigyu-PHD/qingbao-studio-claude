@@ -849,3 +849,70 @@ html .studio.v9.workbench-continuous .panel-reset { height: 26px; }
   html .studio.v9.workbench-continuous [data-panel="outline"] .panel-reset { font-size: 0; gap: 0; padding: 0 7px; }
   html .studio.v9.workbench-continuous [data-panel="outline"] .panel-title { flex-wrap: nowrap; }
 }
+
+/* ===== 第十版：字型可選（預設標楷體）、步驟二放大字級並拿掉巢狀框、面板標頭與工具列壓薄、全文寫作進度條 ===== */
+html[data-font="kai"] .studio.v9.workbench-continuous { --font-ui: "DFKai-SB", "BiauKai", "標楷體", "TW-Kai", "Kaiti TC", "LXGW WenKai TC", serif; }
+html[data-font="ming"] .studio.v9.workbench-continuous { --font-ui: "PMingLiU", "Songti TC", "Noto Serif TC", serif; }
+html[data-font="hei"] .studio.v9.workbench-continuous { --font-ui: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+html .studio.v9.workbench-continuous .manuscript-canvas .canvas-paper { font-family: var(--font-ui); }
+.appearance-pop .font-family-row button { font-size: 15px; }
+
+/* 面板標頭：一行即可（步驟已在上方工具列） */
+html .studio.v9.workbench-continuous .panel-title { min-height: 0; padding: 5px 10px; }
+html .studio.v9.workbench-continuous .panel-title .panel-kicker,
+html .studio.v9.workbench-continuous .panel-title .panel-icon { display: none; }
+html .studio.v9.workbench-continuous .panel-title h2 { font-size: calc(15px * var(--ui-scale, 1)); line-height: 1.5; }
+html .studio.v9.workbench-continuous .panel-title .icon-btn { width: 28px; height: 28px; min-height: 0; }
+html .studio.v9.workbench-continuous .panel-title .panel-reset { height: 24px; }
+html .studio.v9.workbench-continuous .paper-controls { min-height: 0; padding: 3px 10px; gap: 8px; }
+html .studio.v9.workbench-continuous .paper-controls .view-choice button { padding: 2px 9px; min-height: 0; }
+html .studio.v9.workbench-continuous .paper-controls select { height: 26px; }
+html .studio.v9.workbench-continuous .paper-viewport { padding: 8px; }
+html .studio.v9.workbench-continuous .editor-footer,
+html .studio.v9.workbench-continuous .panel-foot { padding: 5px 10px; min-height: 0; }
+html .studio.v9.workbench-continuous .outline-content { padding: 10px 12px; }
+
+/* 對話輸入列：更薄；狀態文字不再擠在按鈕之間被截斷 */
+html .studio.v9.workbench-continuous .chat-composer { padding: 6px 10px; }
+html .studio.v9.workbench-continuous .chat-composer textarea { min-height: 44px; }
+html .studio.v9.workbench-continuous .chat-composer > div:last-child > span { white-space: normal; overflow: visible; font-size: 12px; }
+html .studio.v9.workbench-continuous .chat-composer .connection-help { margin: 0 0 4px; padding: 3px 0; }
+html .studio.v9.workbench-continuous .live-activity header { flex-wrap: wrap; row-gap: 2px; }
+html .studio.v9.workbench-continuous .live-activity header b { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* 步驟二：字放大、去掉框中框、欄位更緊湊 */
+html .studio.v9.workbench-continuous .plan-context,
+html .studio.v9.workbench-continuous .plan-design { padding: 0; border: 0; background: transparent; gap: 8px; }
+html .studio.v9.workbench-continuous .inline-plan.plan-manuscript { gap: 8px; }
+html .studio.v9.workbench-continuous .ip-header h2 { font-size: calc(14px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .ip-field > span,
+html .studio.v9.workbench-continuous .plan-section-head h3 { font-size: calc(12.5px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .plan-manuscript input:not([type=checkbox]),
+html .studio.v9.workbench-continuous .plan-manuscript textarea { font-size: calc(14px * var(--ui-scale, 1)); line-height: 1.65; padding: 5px 8px; border-color: var(--border); }
+html .studio.v9.workbench-continuous .plan-manuscript textarea { min-height: 0; }
+html .studio.v9.workbench-continuous .ip-group-top input { font-size: calc(14.5px * var(--ui-scale, 1)) !important; font-weight: 700; }
+html .studio.v9.workbench-continuous .ip-group-index { font-size: 12px; }
+html .studio.v9.workbench-continuous .plan-paragraph { grid-template-columns: 2.6em minmax(0, 1fr); }
+html .studio.v9.workbench-continuous .plan-paragraph-label { font-size: calc(11.5px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .plan-section { margin-bottom: 8px; }
+html .studio.v9.workbench-continuous .selected-topic { padding: 8px 10px; }
+html .studio.v9.workbench-continuous .topic-option h3 { font-size: calc(14px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .topic-option p { font-size: calc(12.5px * var(--ui-scale, 1)); }
+html .studio.v9.workbench-continuous .plan-evidence-note { font-size: 11px; }
+
+/* 全文面板頂端的寫作進度條 */
+.writing-progress { padding: 6px 12px 7px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--vermilion) 7%, var(--panel)); }
+.writing-progress > div { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 13px; }
+.writing-progress b { display: inline-flex; align-items: center; gap: 6px; color: var(--vermilion); }
+.writing-progress span { color: var(--muted); font-size: 12px; }
+.writing-progress i { display: block; height: 4px; margin-top: 5px; border-radius: 4px; background: var(--line); position: relative; overflow: hidden; }
+.writing-progress i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p); border-radius: inherit; background: linear-gradient(90deg, var(--vermilion), var(--vermilion-2)); transition: width .6s var(--ease-out); }
+
+/* 潤飾修改 */
+html .studio.v9.workbench-continuous .editor-footer .polish-button { display: inline-flex; align-items: center; gap: 5px; color: #fff; background: linear-gradient(135deg, var(--vermilion), var(--vermilion-2)); border: 0; border-radius: 8px; padding: 5px 12px; font-weight: 700; }
+html .studio.v9.workbench-continuous .editor-footer .polish-button:disabled { opacity: .45; }
+.polish-lead { margin: 0 0 10px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+.polish-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.polish-chips button { border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; background: var(--inset); color: var(--text); cursor: pointer; }
+.polish-chips button:hover { border-color: var(--vermilion); color: var(--vermilion); }
+.polish-input { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; line-height: 1.7; resize: vertical; }

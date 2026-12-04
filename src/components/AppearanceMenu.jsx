@@ -10,6 +10,12 @@ export const SURFACES = [
   ["dark", "plain", "暗黑", "#060912", "#141b2e"],
   ["dark", "ink", "墨黑", "#000000", "#111111"],
 ];
+// 字型：預設標楷體；本機沒有時改用 Google Fonts 的霞鶩文楷（同為楷書）。
+export const FONTS = [
+  ["kai", "標楷體", '"DFKai-SB", "BiauKai", "標楷體", "TW-Kai", "Kaiti TC", "LXGW WenKai TC", serif'],
+  ["ming", "明體", '"PMingLiU", "Songti TC", "Noto Serif TC", serif'],
+  ["hei", "黑體", '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'],
+];
 export const ACCENTS = [
   ["indigo", "靛藍", "#3b5bfd", "#8b5cf6"],
   ["ocean", "海洋", "#0284c7", "#06b6d4"],
@@ -29,14 +35,15 @@ function stored(key, fallback, allowed) {
 export function useAppearance() {
   const [accent, setAccent] = useState(() => stored("qingbao-accent-v1", "indigo", ACCENTS.map(a => a[0])));
   const [surface, setSurface] = useState(() => stored("qingbao-surface-v1", "plain", ["plain", "paper", "mist", "ink"]));
+  const [font, setFont] = useState(() => stored("qingbao-font-v1", "kai", FONTS.map(f => f[0])));
   useEffect(() => {
-    try { localStorage.setItem("qingbao-accent-v1", accent); localStorage.setItem("qingbao-surface-v1", surface); } catch {}
-    Object.assign(document.documentElement.dataset, { accent, surface });
-  }, [accent, surface]);
-  return { accent, setAccent, surface, setSurface };
+    try { localStorage.setItem("qingbao-accent-v1", accent); localStorage.setItem("qingbao-surface-v1", surface); localStorage.setItem("qingbao-font-v1", font); } catch {}
+    Object.assign(document.documentElement.dataset, { accent, surface, font });
+  }, [accent, surface, font]);
+  return { accent, setAccent, surface, setSurface, font, setFont };
 }
 
-export default function AppearanceMenu({ theme, setTheme, accent, setAccent, surface, setSurface, fontScale = 1, setFontScale }) {
+export default function AppearanceMenu({ theme, setTheme, accent, setAccent, surface, setSurface, font = "kai", setFont, fontScale = 1, setFontScale }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const box = useRef(null), pop = useRef(null);
@@ -51,10 +58,14 @@ export default function AppearanceMenu({ theme, setTheme, accent, setAccent, sur
   }, [open]);
   const current = ACCENTS.find(a => a[0] === accent) || ACCENTS[0];
   return <div className="appearance" ref={box}>
-    <button type="button" className="appearance-trigger" aria-haspopup="dialog" aria-expanded={open} title="配色、底色與字級" onClick={() => setOpen(v => !v)}>
+    <button type="button" className="appearance-trigger" aria-haspopup="dialog" aria-expanded={open} title="字型、字級與配色" onClick={() => setOpen(v => !v)}>
       <Palette size={16}/><i style={{ background: `linear-gradient(135deg, ${current[2]}, ${current[3]})` }}/>
     </button>
     {open && pos && createPortal(<div ref={pop} className="appearance-pop" role="dialog" aria-label="配色與底色" style={{ top: pos.top, right: pos.right }}>
+      {setFont && <><b>字型</b>
+      <div className="font-row font-family-row">
+        {FONTS.map(([id, label, stack]) => <button key={id} type="button" aria-pressed={font === id} style={{ fontFamily: stack }} onClick={() => setFont(id)}>{label}</button>)}
+      </div></>}
       {setFontScale && <><b>字級</b>
       <div className="font-row">
         <button type="button" aria-label="縮小字級" disabled={fontScale <= 0.7} onClick={() => setFontScale(n => Math.max(0.7, Math.round((n - 0.1) * 10) / 10))}>A−</button>

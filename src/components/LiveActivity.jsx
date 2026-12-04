@@ -53,3 +53,17 @@ export default function LiveActivity({ stage, detail, startedAt }) {
     </ol>}
   </div>;
 }
+
+/** 全文面板頂端的寫作進度條：第幾大段、潤飾初檢、即時字數，不必回頭看左側對話。 */
+export function WritingProgress({ action, sections = 0, stage }) {
+  const [live, setLive] = useState(null);
+  useEffect(() => subscribeLive(setLive), []);
+  const draft = action !== "revise";
+  const total = draft ? 5 : 1, done = draft ? Math.min(sections, 4) : 0;
+  const phase = !draft ? "依你的意見潤飾修改" : sections >= 4 ? "作者指紋潤飾與初步檢核" : `撰寫第 ${sections + 1} / 4 大段`;
+  const pct = Math.round(((done + (live?.text ? 0.5 : 0.15)) / total) * 100);
+  return <div className="writing-progress" role="status" aria-live="polite">
+    <div><b><Loader2 size={13} className="spin"/>{phase}</b><span>{live?.text ? `本步已產生 ${n(live.text)} 字` : live?.thinking ? "構思中" : stage}</span></div>
+    <i style={{ "--p": `${Math.min(96, pct)}%` }}/>
+  </div>;
+}

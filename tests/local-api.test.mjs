@@ -291,3 +291,68 @@ test("default private storage is outside Drive; compact prompts preserve materia
     assert.match(f.jobs.read(job.id).error, /Groq/);
   } finally { await f.stop(); }
 });
+
+async function draftTaskFixture(generateImpl) {
+  const f = await fixture(generateImpl);
+
+  const w = await readWorkspace(f.db, "standalone-owner");
+  let d = { ...w.library.documents[0], collaboration: { ...w.library.documents[0].collaboration, request: "依證據撰稿" } };
+  d.collaboration.briefApproved = briefSignature(d);
+  d = { ...d, topic: "測試主題", conflict: "測試問題", sources: [{ ...makeSource(), title: "測試來源", publisher: "來源機構", url: "https://example.org/source", date: "2026-01-01", excerpt: "只供測試使用的原始資料", status: "pending" }] };
+  d.collaboration.topicApproved = topicSignature(d);
+  d = { ...d, thesis: "測試命題", sectionHeadings: ["第一", "第二", "第三", "第四"], outline: Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, topology: "A", note: `第${i + 1}段依據來源` })) };
+  d.collaboration.outlineApproved = planSignature(d);
+  await callWorkspaceTool(f.db, "standalone-owner", "qingbao_save_workspace", { expectedRevision: w.revision, library: { ...w.library, documents: [d] } });
+  const updated = await readWorkspace(f.db, "standalone-owner");
+  const task = await callWorkspaceTool(f.db, "standalone-owner", "qingbao_prepare_task", { expectedRevision: updated.revision, documentId: d.id, action: "draft", feedback: "按核准大綱撰寫" });
+  return { f, taskId: task.structuredContent.pendingTask.id };
+}
+// 只有 Claude 一個槽的供應商替身（網站版的實際情況）。
+const claudeOnly = { orderedIds: () => ["claude"], eligible: id => id === "claude", get: () => "test-key", credentials: () => ({ key: "test-key", model: "claude-sonnet-5-5" }) };
+const sectionText = (n, tag) => `${tag}${n}${"核對原文保存證據".repeat(50)}`.slice(0, 275);
+
+test("寫作螺旋：四大段後自動作者指紋潤飾與初檢，合格潤飾稿才取代原稿", async () => {
+  let calls = 0, polishPromptSeen = "";
+  const gen = async (_id, _key, prompt) => {
+    calls++;
+    if (String(prompt).includes("作者指紋潤飾與初步檢核")) {
+      polishPromptSeen = String(prompt);
+      return { text: JSON.stringify({ title: "現勢 分析", paragraphs: Array.from({ length: 8 }, (_, i) => sectionText(i, "潤飾後")), review: { fixed: ["刪除罐頭導引詞"], remaining: [] } }), sources: [], queries: [], searched: false, model: "mock" };
+    }
+    return { text: JSON.stringify({ title: "現勢 分析", paragraphs: [sectionText(calls, "值得注意的是"), sectionText(calls, "原稿")] }), sources: [], queries: [], searched: false, model: "mock" };
+  };
+  const { f, taskId } = await draftTaskFixture(gen);
+  try {
+    const runner = new (f.jobs.constructor)(f.db, claudeOnly, { generateImpl: gen, polishDraft: true });
+    const job = await runner.create(taskId);
+    const until = Date.now() + 3000;
+    while (Date.now() < until && runner.read(job.id).status !== "complete") await new Promise(r => setTimeout(r, 10));
+    const j = runner.read(job.id);
+    assert.equal(j.status, "complete", JSON.stringify({ error: j.error, errors: j.errors, calls }));
+    assert.equal(calls, 5);
+    assert.match(polishPromptSeen, /罐頭導引詞/); // 本機掃描到的 AI 用語會交給潤飾回合清除
+    const body = (await readWorkspace(f.db, "standalone-owner")).library.documents[0].body;
+    assert.equal(body.split("\n\n").length, 8);
+    assert.ok(body.split("\n\n").every(p => p.startsWith("潤飾後")));
+  } finally { await f.stop(); }
+});
+
+test("寫作螺旋：潤飾稿段數不符時丟棄，保留四大段原稿", async () => {
+  let calls = 0;
+  const gen = async (_id, _key, prompt) => {
+    calls++;
+    if (String(prompt).includes("作者指紋潤飾與初步檢核")) return { text: JSON.stringify({ title: "x", paragraphs: ["只有一段"] }), sources: [], queries: [], searched: false, model: "mock" };
+    return { text: JSON.stringify({ title: "現勢 分析", paragraphs: [sectionText(calls, "原稿甲"), sectionText(calls, "原稿乙")] }), sources: [], queries: [], searched: false, model: "mock" };
+  };
+  const { f, taskId } = await draftTaskFixture(gen);
+  try {
+    const runner = new (f.jobs.constructor)(f.db, claudeOnly, { generateImpl: gen, polishDraft: true });
+    const job = await runner.create(taskId);
+    const until = Date.now() + 3000;
+    while (Date.now() < until && runner.read(job.id).status !== "complete") await new Promise(r => setTimeout(r, 10));
+    const j = runner.read(job.id);
+    assert.equal(j.status, "complete", JSON.stringify({ error: j.error, errors: j.errors, calls }));
+    const body = (await readWorkspace(f.db, "standalone-owner")).library.documents[0].body;
+    assert.ok(body.split("\n\n").every(p => p.startsWith("原稿")));
+  } finally { await f.stop(); }
+});

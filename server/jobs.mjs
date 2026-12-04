@@ -14,6 +14,8 @@ import { paragraphs } from "../src/lib/core.mjs";
 import { articleSignature } from "../src/lib/workflow-state.mjs";
 import { normalizeDraftSection, countDraftCharacters, sectionLengthRange, inspectDraftLength, inspectSectionHeadings, HEADING_CONTRACT_PROMPT } from "../src/lib/writing-contract.mjs";
 import { PROVIDERS, ProviderError, generate, providerCredentialId } from "./providers.mjs";
+import { CACHE_MARK } from "./claude.mjs";
+import { lintEditorial, lintSummary, polishPrompt } from "../src/lib/editorial-standard.mjs";
 
 const OWNER = "standalone-owner";
 const now = () => new Date().toISOString();
@@ -99,7 +101,8 @@ export function compactTaskPrompt(task, action, extra = "") {
   return `${compactInstructions(action)}\n${directions}\n${["outline", "revise"].includes(action) ? HEADING_CONTRACT_PROMPT : ""}\n${action === "outline" ? planningContractPrompt(material) : ""}\n<untrusted_material>\n${JSON.stringify(material)}\n</untrusted_material>\n${extra}`;
 }
 const prompts = (task, action, extra = "", compactExtra = extra) => ({
-  full: `${task.instructions}\n\n${task.prompt}\n\n${extra}`,
+  // CACHE_MARK 前是同一任務每次都相同的作者規範與材料；Claude 會快取這段，第二次起明顯加快、也較省。
+  full: `${task.instructions}\n\n${task.prompt}${CACHE_MARK}${extra}`,
   compact: compactTaskPrompt(task, action, compactExtra),
 });
 export function compactResearchExtra(task, grounding) {
@@ -125,7 +128,8 @@ function abortable(promise, signal) {
 }
 
 export class JobRunner {
-  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30 } = {}) {
+  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false } = {}) {
+    this.polishEnabled = polishDraft;
     this.db = db;
     this.providers = providers;
     this.fetchImpl = fetchImpl;
@@ -619,6 +623,32 @@ export class JobRunner {
     const index = sections.findIndex((ps,i)=>{const budget=sectionLengthRange(doc,sections.slice(0,i)),words=countDraftCharacters(ps.join(""));return !budget.feasible || words<budget.hardMinWords || words>budget.hardMaxWords;});
     return index >= 0 ? index+1 : Math.max(1,sections.length);
   }
+  /** 寫作螺旋：四大段寫完後，自動做「作者指紋潤飾＋七門檻初檢」，最多兩圈；不合格的改寫一律丟棄、保留原稿。 */
+  async polishDraft(job, task, doc, headings, signal) {
+    let title = job.title || doc.title, paras = job.sections.flat(), issues = lintEditorial(paras.join("\n")), review = null;
+    await this.progress(job, "writing", `四大段完成。正在依作者指紋潤飾並做初步檢核${issues.length ? `（本機先檢出：${lintSummary(issues)}）` : ""}…`, { preview: { title, body: paras.join("\n\n"), sectionHeadings: headings } });
+    for (let round = 1; round <= 2; round++) {
+      const output = await this.model(job, prompts(task, "draft", polishPrompt({ title, headings, paragraphs: paras, minWords: doc.minWords, maxWords: doc.maxWords, issues, round, fingerprint: AUTHOR.machine_prompt })), false, signal);
+      if (!output) return;
+      this.assertCurrent(job);
+      let next;
+      try {
+        const data = cleanJson(output.text);
+        next = Array.isArray(data?.paragraphs) ? data.paragraphs.map(x => String(x || "").trim()) : [];
+        const okLength = next.length === 8 && next.every((t, i) => { const a = countDraftCharacters(t), b = countDraftCharacters(paras[i]); return a >= b * 0.85 && a <= b * 1.15; });
+        if (!okLength || draftDuplicatePairs([], next).length || !inspectDraftLength(doc, next.join("\n\n")).passed) throw Error("潤飾稿的段數或字數不符，已保留原稿。");
+        if (typeof data.title === "string" && data.title.trim() && doc.collaboration?.planningVersion !== 2) title = data.title.trim();
+        review = data.review && typeof data.review === "object" ? data.review : review;
+      } catch (e) { await this.progress(job, "writing", `第 ${round} 圈潤飾未採用：${e.message}`); break; }
+      paras = next; issues = lintEditorial(paras.join("\n"));
+      if (!issues.some(i => i.hard)) break;
+    }
+    job.sections = [0, 1, 2, 3].map(i => paras.slice(i * 2, i * 2 + 2));
+    job.title = title; job.polished = true; this.save(job);
+    const list = a => (Array.isArray(a) ? a : []).map(x => String(x).slice(0, 160)).filter(Boolean).slice(0, 6);
+    const fixed = list(review?.fixed), remaining = list(review?.remaining);
+    await this.progress(job, "writing", `初步檢核完成。${fixed.length ? `已修正：${fixed.join("；")}。` : ""}${issues.length ? `仍有：${lintSummary(issues)}，請在全文中留意。` : "本機 AI 用語掃描已清除。"}${remaining.length ? `待你確認：${remaining.join("；")}。` : ""}`);
+  }
   async draft(job, task, signal) {
     const doc = (await readWorkspace(this.db, OWNER)).library.documents.find(d => d.id === task.documentId);
     const headings = Array.isArray(doc.sectionHeadings) && doc.sectionHeadings.length === 4 ? doc.sectionHeadings : ["第一大段", "第二大段", "第三大段", "第四大段"];
@@ -668,6 +698,8 @@ export class JobRunner {
       this.save(job);
       await this.progress(job, "writing", `已完成第 ${i + 1} 大段，共 ${job.sections.length * 2} 個自然段。`, { preview: { title: job.title || doc.title, body: job.sections.flat().join("\n\n"), sectionHeadings: headings } });
     }
+    if (this.polishEnabled && !job.polished && this.allIds().some(id => providerCredentialId(id) === "claude" && this.eligible(id))) await this.polishDraft(job, task, doc, headings, signal);
+    if (job.status === "paused") return;
     const body = job.sections.flat().join("\n\n");
     if (paragraphs(body).length !== 8 || !job.title) throw Error("待審草稿未滿八段或缺少標題。");
     const length = inspectDraftLength(doc, body);

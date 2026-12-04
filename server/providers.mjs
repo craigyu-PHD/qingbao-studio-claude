@@ -1,4 +1,4 @@
-import { CLAUDE_MODELS, claudeGenerate, ClaudeCallError } from "./claude.mjs";
+import { CLAUDE_MODELS, claudeGenerate, ClaudeCallError, stripCacheMark } from "./claude.mjs";
 
 const slot = (name, model, endpoint, env, signupUrl, freeKind = "free", extra = {}) => Object.freeze({ name, model, endpoint, env, signupUrl, freeKind, freeLabel: "免費額度（依帳號資格）", source: signupUrl, defaultEnabled: freeKind === "free", research: false, requirements: { key: true, accountId: false }, limit: "額度與可用模型依供應商帳號實際狀態為準。", ...extra });
 // The public relay has ten model slots sharing four cloud accounts. Legacy specs remain recognized so
@@ -104,6 +104,7 @@ export async function generate(provider, key, prompt, { search = false, signal, 
   if (spec.requirements.accountId && !/^[a-f\d]{32}$/i.test(accountId || "")) throw new ProviderError("Cloudflare 尚未設定有效帳號識別碼。", 400);
   if (!Number.isInteger(maxOutputTokens) || maxOutputTokens <= 0) throw new ProviderError("輸出 token 上限格式錯誤。", 400);
   const tokenLimit = Math.min(maxOutputTokens, spec.maxTokens || 8192);
+  if (providerCredentialId(provider) !== "claude") prompt = stripCacheMark(prompt);
   if (providerCredentialId(provider) === "claude") {
     try {
       const output = await claudeGenerate(modelOverride || spec.model, key, prompt, { signal, maxOutputTokens: spec.maxTokens, effort });

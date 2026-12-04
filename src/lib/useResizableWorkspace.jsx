@@ -5,7 +5,7 @@ import {
   resizeColumns,
   resizePanelHeight,
 } from "./workspace-layout.mjs";
-const KEY = "qingbao-standalone-layout-v3"; // v3：對話欄加寬的新預設，不沿用舊紀錄
+const KEY = "qingbao-standalone-layout-v4"; // v4：步驟二加寬的新預設，不沿用舊紀錄
 const names = { chat: "主題對話", outline: "論證大綱", editor: "全文" };
 export function useResizableWorkspace() {
   const ref = useRef(null),

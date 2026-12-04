@@ -21,6 +21,7 @@ function boot() {
       budgetMs: 900000, maxBudgetMs: 900000,
       callTimeoutMs: 300000, maxCallTimeoutMs: 300000,
       maxOriginalSources: 10,
+      polishDraft: true, // 全文寫完自動做作者指紋潤飾＋初步檢核
     });
     runtime = { db, providers, jobs, csrfToken: "browser" };
   }

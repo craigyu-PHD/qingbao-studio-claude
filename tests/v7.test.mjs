@@ -237,7 +237,7 @@ test("對話可修訂待審草稿並保存版本；大綱變更後不能默默�
 });
 test("欄寬拖曳保持總寬與相鄰欄最小值，偏好錯誤可恢復", () => {
   let c = resizeColumns(DEFAULT_LAYOUT.columns, 0, 120, 1200);
-  assert.deepEqual(c, [54, 12, 34]);
+  assert.deepEqual(c, [50, 16, 34]);
   c = resizeColumns(c, 1, 10000, 1200);
   assert.ok(Math.abs(c.reduce((a, b) => a + b, 0) - 100) < 1e-8);
   assert.ok(c.every((x) => x >= (140 / 1200) * 100));
