@@ -588,3 +588,12 @@ html .studio.desk {
     & .dk-btn.primary { font-size: calc(17.5px * var(--ui-scale, 1)); }
   }
 }
+
+/* ── 功能浮窗：滑鼠移到圖示或標籤上就顯示說明（取代瀏覽器預設的小字提示） ── */
+.hovertip { position: fixed; z-index: 20000; left: 0; top: 0; max-width: min(320px, calc(100vw - 16px)); padding: 9px 14px; border-radius: 11px; background: #1d1d1f; color: #fff; font: 600 15.5px/1.5 var(--font-sans, system-ui, sans-serif); letter-spacing: .01em; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .2); pointer-events: none; white-space: pre-line; animation: hovertip-in .14s ease-out both; }
+.hovertip::before { content: ""; position: absolute; width: 10px; height: 10px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
+.hovertip[data-side="right"]::before { left: -4px; top: calc(var(--ay) - 5px); }
+.hovertip[data-side="bottom"]::before { top: -4px; left: calc(var(--ax) - 5px); }
+.hovertip[data-side="top"]::before { bottom: -4px; left: calc(var(--ax) - 5px); }
+@keyframes hovertip-in { from { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .hovertip { animation: none; } }
