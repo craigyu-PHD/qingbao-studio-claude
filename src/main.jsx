@@ -7,6 +7,7 @@ import './workbench.css';
 import './standalone.css';
 import './claude-theme.css';
 import './desk.css';
+import './atelier.css';
 
 class ErrorBoundary extends React.Component {
   state = { failed: false };

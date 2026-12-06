@@ -45,6 +45,8 @@ import {
   Undo2,
   PackageCheck,
   Wand2,
+  Eraser,
+  Feather,
   ListChecks,
   ArrowRight,
 } from "lucide-react";
@@ -91,11 +93,13 @@ import KeySetupWizard from "./components/KeySetupWizard.jsx";
 import ArchivePanel, { useArchiveAutosave } from "./components/ArchivePanel.jsx";
 import LiveActivity, { WritingProgress } from "./components/LiveActivity.jsx";
 import EntryGate from "./components/EntryGate.jsx";
+import BrandMark from "./components/BrandMark.jsx";
+import Mascot from "./components/Mascot.jsx";
+import WorkScene from "./components/WorkScene.jsx";
 import { subscribeLive } from "./lib/live-feed.mjs";
 import { exportSignature } from "./lib/export-contract.mjs";
 import ProviderRelayPanel, { ProviderSettingsEntry } from "./components/ProviderRelayPanel.jsx";
 import { normalizeProviderOrder, reorderProvider, providerSaveDraft } from "./lib/provider-order.mjs";
-const intelligenceMark = "icons/qingbao-mark-v13.png";
 
 
 const fresh = () => ({ ...makeDoc(), collaboration: emptyWorkflow() });
@@ -323,7 +327,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     [revisionText, setRevisionText] = useState(""),
     [stage, setStage] = useState(0),
     [mobileView, setMobileView] = useState("stage"),
-    [copilotOpen, setCopilotOpen] = useState(() => { try { return localStorage.getItem("qingbao-copilot-v1") !== "closed"; } catch { return true; } }),
+    [copilotOpen, setCopilotOpen] = useState(() => { try { return localStorage.getItem("qingbao-copilot-v2") === "open"; } catch { return false; } }),
     [polishText, setPolishText] = useState(""),
     [fontScale, setFontScale] = useState(() => {
       try {
@@ -334,9 +338,12 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       }
     });
   const appearance = useAppearance();
+  const prevStage = useRef(0);
+  useEffect(() => { prevStage.current = stage; }, [stage]);
+  const [cheer, setCheer] = useState("");
   // 舊流程以「目前面板」切換焦點；新版改成切換步驟。
   const setActivePanel = id => { if (id === "outline") setStage(1); else if (id === "editor") setStage(2); };
-  useEffect(() => { try { localStorage.setItem("qingbao-copilot-v1", copilotOpen ? "open" : "closed"); } catch {} }, [copilotOpen]);
+  useEffect(() => { try { localStorage.setItem("qingbao-copilot-v2", copilotOpen ? "open" : "closed"); } catch {} }, [copilotOpen]);
   const [topCollapsed, setTopCollapsed] = useState(() => { try { return localStorage.getItem("qingbao-top-collapsed-v1") === "1"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("qingbao-top-collapsed-v1", topCollapsed ? "1" : "0"); } catch {} }, [topCollapsed]);
   useGuestQuotaRefresh({ guest, ready: state.ready, identityId: identity?.id, job: state.job, refreshSession, onError: setNotice });
@@ -659,9 +666,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const planReadonly = !canEdit || !!planPreview;
   const hasPlanArea = !!(d.topic.trim() || d.outline.length || hasBody || planPreview);
   const stageInfo = [
-    ["選題", "告訴 AI 想寫的方向，它會查近期新聞，提出五個候選主題；選一題就開始規劃。"],
+    ["選題", "寫下想評論的方向，小青會查近期新聞，提出五個候選主題。"],
     ["大綱", "題目、文章方向與四大段八小段都在這一頁；直接改字，改好按右下角核准。"],
-    ["全文", "AI 依核准的大綱撰寫並自動潤飾；可以直接改字，或圈選一段交給 AI 修。"],
+    ["全文", "依核准的大綱撰寫並自動潤飾；可以直接改字，或圈選一段請小青修。"],
     ["交付", "系統逐項檢查，全部通過並由你確認最終稿後，即可下載投稿用 Word。"],
   ];
   const stageLock = [
@@ -712,6 +719,25 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     try { await state.cancelTask(); } catch (e) { setNotice(e.message); }
     finally { setStopBusy(false); }
   };
+  // 一個步驟做完時，小青出來報告一聲，幾秒後自己收起。
+  const lastAction = useRef("");
+  useEffect(() => {
+    if (task) { lastAction.current = task.action; return; }
+    const a = lastAction.current; lastAction.current = "";
+    const msg = a === "research" && research?.topics?.length ? "五個候選主題找好了，挑一個吧"
+      : a === "outline" && d.outline.length === 8 ? "大綱排好了，請你過目"
+      : ["draft", "compose"].includes(a) && hasBody ? "全文寫好了，也潤飾過一輪"
+      : a === "revise" && hasBody ? "改好了，請看看"
+      : a === "quality" && flow.quality.current ? (flow.quality.passed ? "查核通過，可以確認最終稿" : "查核完成，有幾處要處理") : "";
+    if (!msg) return;
+    setCheer(msg);
+    const t = setTimeout(() => setCheer(""), 6000);
+    return () => clearTimeout(t);
+  }, [!!task]);
+  useEffect(() => { if (state.clarification || paused) setCopilotOpen(true); }, [!!state.clarification, paused]);
+  // 卡片上的游標光點：只更新滑過那張卡片的兩個 CSS 變數，不觸發重繪。
+  const glow = e => { const el = e.target.closest?.(".dk-topic, .dk-card, .dk-col, .dk-flowline li"); if (!el) return; const r = el.getBoundingClientRect(); el.style.setProperty("--mx", `${e.clientX - r.left}px`); el.style.setProperty("--my", `${e.clientY - r.top}px`); };
+  const stageDir = stage >= prevStage.current ? "fwd" : "back";
   const exportOff = busy || (!cloud && !browserMode && !exportDir.trim());
   const claudeProvider = providers.find(p => p.id === "claude");
   const keyState = providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing";
@@ -725,9 +751,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       data-accent={appearance.accent}
       data-surface={appearance.surface}
       data-stage={stage}
+      onPointerMove={glow}
     >
       <aside className="dk-rail" aria-label="寫作步驟與工具">
-        <div className="dk-brand"><img src={intelligenceMark} alt="青報寫作室圖示"/><b>青報寫作室</b></div>
+        <div className="dk-brand"><BrandMark size={44}/><b>青報寫作室</b></div>
         <nav className="dk-steps" aria-label="寫作步驟">
           {stageInfo.map(([label], i) => (
             <button key={label} type="button" className="dk-step" aria-current={stage === i ? "step" : undefined}
@@ -750,8 +777,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       </aside>
       <div className="dk-main">
         <header className="dk-bar">
-          <div className="dk-title"><h1>{stageInfo[stage][0]}</h1><p>{stageInfo[stage][1]}</p></div>
-          <fieldset className="dk-scope" disabled={!canEdit || busy} aria-label="本篇研究範圍">
+          <div className="dk-title"><h1 data-n={`0${stage + 1}`}>{stageInfo[stage][0]}</h1><p>{stageInfo[stage][1]}</p></div>
+          {stage !== 0 && <div className="dk-doc" title={d.title || d.topic || ""}><small>〈{d.column}〉</small><b>{d.title || d.topic || "未命名稿件"}</b></div>}
+          <fieldset className="dk-scope" hidden={stage !== 0} disabled={!canEdit || busy} aria-label="本篇研究範圍">
             <div className="dk-seg" role="group" aria-label="選擇專欄">
               {["兩岸論壇", "國際瞭望"].map(c => <button key={c} type="button" aria-pressed={d.column === c} title={c === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"} onClick={() => d.column !== c && patch({ column: c })}>{c}</button>)}
             </div>
@@ -765,6 +793,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             {task && <button type="button" className="dk-stop" title={stopBusy ? "正在停止任務" : presentation.active ? "停止本次任務" : "結束此任務"} aria-label="停止本次任務" disabled={stopBusy || !presentation.canStop} onClick={stopTask}><Square size={11} fill="currentColor"/></button>}
           </div>
           <div className="dk-bar-actions">
+            <button type="button" className="dk-askbtn" aria-pressed={copilotOpen} data-busy={!!task && presentation.active} title="問小青：換切角、改題目、改某一段，或看牠正在做什麼" onClick={() => { setCopilotOpen(v => !v); setMobileView("copilot"); }}><Mascot mode={task && presentation.active ? "walk" : "idle"} size={38}/><span>問小青</span></button>
             <button type="button" className="dk-btn" onClick={() => setModal("evidence")} title="查看這篇文章用到的全部來源"><BookOpen size={14}/><span>來源 {sources.length}</span></button>
             {previousDraft && <button type="button" className="dk-btn" disabled={!canEdit || busy} title="復原上一稿" onClick={() => act(async () => { await state.flush(); state.selectDoc(previousDraft); setPreviousDraft(null); setNotice("已復原上一稿。"); })}><Undo2 size={14}/><span>復原上一稿</span></button>}
             {cloud && identity && <button type="button" className="dk-btn" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
@@ -783,17 +812,17 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         {notice && state.saveState !== "blocked" && !state.conflict && <div className="dk-alert info" role="status"><span>{notice}</span><button type="button" aria-label="關閉訊息" onClick={() => setNotice("")}>知道了</button></div>}
         <div className="dk-tabbar" role="group" aria-label="切換稿台與 AI 編輯">
           <button type="button" aria-pressed={mobileView === "stage"} onClick={() => setMobileView("stage")}>{stageInfo[stage][0]}</button>
-          <button type="button" aria-pressed={mobileView === "copilot"} onClick={() => setMobileView("copilot")}>AI 編輯{task ? "・處理中" : ""}</button>
+          <button type="button" aria-pressed={mobileView === "copilot"} onClick={() => { setMobileView("copilot"); setCopilotOpen(true); }}>問小青{task ? "・工作中" : ""}</button>
         </div>
         <div className="dk-body" data-copilot={copilotOpen ? "open" : "closed"} data-mobile={mobileView}>
-          <main className="dk-stage" aria-label={`${stageInfo[stage][0]}工作區`}>
+          <main className="dk-stage" data-dir={stageDir} aria-label={`${stageInfo[stage][0]}工作區`}>
             {stage === 0 && <div className="dk-view" key="s0">
               {research?.topics?.length ? <>
-                {research.recommendation && chosenIndex < 0 && <div className="dk-reco"><Sparkles size={16}/><span><b>AI 建議選第 {research.recommendation.index + 1} 題　</b>{research.recommendation.reason}</span></div>}
-                <div className="dk-topics dk-scroll" aria-label="候選主題" style={{ "--n": Math.min(5, research.topics.length) }}>
+                {research.recommendation && chosenIndex < 0 && <div className="dk-reco"><Mascot mode="idle" size={46}/><span><b>小青建議選第 {research.recommendation.index + 1} 題　</b>{research.recommendation.reason}</span></div>}
+                <div className="dk-topics dk-scroll" data-few={research.topics.length < 3} aria-label="候選主題" style={{ "--n": Math.min(5, research.topics.length) }}>
                   {research.topics.map((topic, index) => (
                     <button key={index} type="button" className="dk-topic" data-chosen={chosenIndex === index} disabled={!canEdit || busy || !connected} onClick={() => chooseTopic(index)}>
-                      <header><i>{String(index + 1).padStart(2, "0")}</i>{research.recommendation?.index === index && <span className="dk-chip accent">AI 推薦</span>}{chosenIndex === index && <span className="dk-chip ok"><Check size={11}/>已選定</span>}</header>
+                      <header><i>{String(index + 1).padStart(2, "0")}</i>{research.recommendation?.index === index && <span className="dk-chip accent">首選</span>}{chosenIndex === index && <span className="dk-chip ok"><Check size={11}/>已選定</span>}</header>
                       <h3>{topic.title}</h3>
                       <p className="angle">{topic.angle}</p>
                       {topic.event && <p>{topic.event}</p>}
@@ -802,16 +831,17 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                   ))}
                 </div>
                 <footer className="dk-foot">
-                  <span className="grow">{chosenIndex >= 0 ? "已選定主題；想換題直接點另一張卡片，原本的稿件會另外保存。" : "點一張卡片就會選定主題，AI 立刻接著規劃題目與大綱。"}</span>
-                  <button type="button" className="dk-btn" disabled={!canEdit || busy} onClick={() => run("research", command)} title="依右側輸入框的方向重新找五個主題；沒填就用預設範圍"><RefreshCw size={14}/>重新找五個主題</button>
+                  <span className="grow">{chosenIndex >= 0 ? "已選定主題；想換題直接點另一張卡片，原本的稿件會另外保存。" : "點一張卡片就選定主題，接著自動規劃題目與大綱。"}</span>
+                  <input className="dk-redo" aria-label="想換的方向" value={command} maxLength={6000} disabled={!canEdit || busy} onChange={e => setCommand(e.target.value)} placeholder="都不滿意？寫下想換的方向（可留白）"/>
+                  <button type="button" className="dk-btn" disabled={!canEdit || busy} onClick={() => run("research", command)} title="依左邊填的方向重新找五個主題；沒填就用預設範圍"><RefreshCw size={14}/>重新找五個主題</button>
                   {hasPlanArea && <button type="button" className="dk-btn primary" onClick={() => setStage(1)}>前往大綱<ArrowRight size={15}/></button>}
                 </footer>
               </> : stageBusy === 0 ? <>
-                <div className="dk-waiting"><Loader2 size={15} className="spin"/>AI 正在查近 {w.days} 天的新聞並整理五個候選主題，通常需要 1～2 分鐘；右側可以看到它正在做什麼。</div>
-                <div className="dk-topics">{[0,1,2,3,4].map(i => <div key={i} className="dk-skel"/>)}</div>
+                <WorkScene mode="read" title={`正在翻近 ${w.days} 天的新聞`} hint="小青會查新聞、比對來源，整理出五個候選主題。通常需要 1～2 分鐘，可以先去倒杯水。" fallback={presentation.detail} elapsed={presentation.elapsedSeconds ?? 0} canStop={presentation.canStop} stopBusy={stopBusy} onStop={stopTask}/>
               </> : <div className="dk-hero">
+                <Mascot mode="idle" size={132} className="dk-hero-pet"/>
                 <h2>今天想評論<mark>什麼</mark>？</h2>
-                <p>《青年日報》〈{d.column}〉・近 {w.days} 天。寫下方向，或直接按按鈕讓 AI 從近期新聞找題。</p>
+                <p>《青年日報》〈{d.column}〉・近 {w.days} 天。寫下方向，或留白直接找題。</p>
                 <form className="dk-ask" onSubmit={e => { e.preventDefault(); if (canEdit && !busy) run("research", command); }}>
                   <input aria-label="想寫的方向" value={command} maxLength={6000} disabled={cloud && !state.ready} onChange={e => setCommand(e.target.value)} placeholder={d.column === "兩岸論壇" ? "例如：共軍近期在臺海周邊的軍演（可留白）" : "例如：美日同盟的最新調整（可留白）"}/>
                   <button type="submit" className="dk-btn primary" disabled={!canEdit || busy}><Search size={16}/>找 5 個候選主題</button>
@@ -819,13 +849,13 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <div className="dk-ideas">
                   {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "國防與全民韌性"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => setCommand(t)}>{t}</button>)}
                 </div>
-                <ol className="dk-flowline">{[["選一個主題", "AI 查新聞給五個候選"], ["核准大綱", "題目與八段一頁改完"], ["AI 撰寫全文", "寫完自動潤飾去 AI 腔"], ["檢查後交付", "系統把關，下載 Word"]].map(([t, s], i) => <li key={t}><i>{i + 1}</i><b>{t}</b><small>{s}</small></li>)}</ol>
+                <ol className="dk-flowline">{[["選一個主題", "查新聞給五個候選"], ["核准大綱", "題目與八段一頁改完"], ["撰寫全文", "寫完自動潤飾去 AI 腔"], ["檢查後交付", "系統把關，下載 Word"]].map(([t, s], i) => <li key={t}><i>{i + 1}</i><b>{t}</b><small>{s}</small></li>)}</ol>
                 {!guest && browserMode && keyLocked && <button type="button" className="dk-btn" onClick={() => setGate("unlock")}><Lock size={14}/>金鑰已上鎖，輸入 PIN 解鎖</button>}
                 {!guest && browserMode && !providers.some(p => p.configured) && <button type="button" className="dk-btn" onClick={() => setModal("setup")}><KeyRound size={14}/>還沒連接 Claude，先設定金鑰</button>}
               </div>}
             </div>}
             {stage === 1 && <div className="dk-view" key="s1">
-              {!hasPlanArea ? <div className="dk-empty"><Layers3 size={30}/><b>還沒有選定主題</b><p>先到「選題」選一個候選主題，AI 會接著規劃正式題目、文章方向、四個小標與八段安排。</p><button type="button" className="dk-btn primary" onClick={() => setStage(0)}>前往選題</button></div> : <>
+              {!hasPlanArea ? <div className="dk-empty"><Layers3 size={30}/><b>還沒有選定主題</b><p>先到「選題」選一個候選主題，AI 會接著規劃正式題目、文章方向、四個小標與八段安排。</p><button type="button" className="dk-btn primary" onClick={() => setStage(0)}>前往選題</button></div> : stageBusy === 1 && presentation.active && !planPreview && planFilled === 0 ? <WorkScene mode="plan" title="正在排題目與八段大綱" hint="依選定的主題設計正式題目、四個小標與八段安排。通常需要 1～2 分鐘，排好後請你過目、修改再核准。" fallback={presentation.detail} elapsed={presentation.elapsedSeconds ?? 0} canStop={presentation.canStop} stopBusy={stopBusy} onStop={stopTask}/> : <>
                 <div className="dk-plan">
                   <div className="dk-plan-row head">
                     <label className="dk-f"><span>正式題目{planDoc.title?.trim() ? <em className={"dk-chip " + (titleCheck.passed ? "ok" : "warn")} title={titleCheck.issues.map(i => i.message).join(" ")}>{d.column === "兩岸論壇" ? `${titleCheck.structure.left}＋${titleCheck.structure.right} 字` : `${countWords(planDoc.title)} 字`}{titleCheck.passed ? "・合規" : "・待修正"}</em> : <em className="dk-chip">{stageBusy === 1 ? "AI 設計中" : "待填"}</em>}</span>
@@ -845,7 +875,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                         <div className="dk-col-head"><i>{g + 1}</i><input aria-label={`第 ${g + 1} 組小標題`} maxLength={500} disabled={planReadonly} placeholder={`小標題 ${g + 1}`} value={(planDoc.sectionHeadings || [])[g] || ""} onChange={e => setHeading(g, e.target.value)}/><small>{hint}</small></div>
                         {[0, 1].map(o => { const index = g * 2 + o; return (
                           <label className="dk-para" key={index}><span>第 {index + 1} 段</span>
-                            <textarea aria-label={`第 ${index + 1} 段規劃`} maxLength={5000} disabled={planReadonly} placeholder={stageBusy === 1 ? "AI 規劃中…" : "本段要寫的內容與依據，以及如何推進文章。"} value={(planDoc.outline || [])[index]?.note || ""} onChange={e => setOutlineNote(index, e.target.value)}/></label>
+                            <textarea aria-label={`第 ${index + 1} 段規劃`} maxLength={5000} disabled={planReadonly} placeholder={stageBusy === 1 ? "規劃中…" : "本段要寫的內容與依據，以及如何推進文章。"} value={(planDoc.outline || [])[index]?.note || ""} onChange={e => setOutlineNote(index, e.target.value)}/></label>
                         ); })}
                       </article>
                     ))}
@@ -857,19 +887,19 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                       : flow.planned ? <span className="dk-chip ok"><Check size={11}/>大綱已核准</span>
                       : <span className={"dk-chip " + (planFilled === 8 ? "ok" : "warn")}>{planFilled}/8 段已規劃</span>}
                     {!planPreview && canEdit && !flow.selected && !!d.topic.trim() && <><span className="dk-chip warn">事件或分析問題已修改</span><button type="button" className="dk-btn" onClick={approveTopic}><Check size={14}/>確認修改後的事件</button></>}
-                    {stageBusy === 1 && !planPreview && <span>AI 正在設計題目與八段安排…</span>}
+                    {stageBusy === 1 && !planPreview && <span>正在設計題目與八段安排…</span>}
                   </span>
-                  {!task && d.outline.length === 8 && <button type="button" className="dk-btn quiet" disabled={!canReplan} onClick={() => rewritePlan("請依目前題目、來源與文章方向，重新提出四個小標題、各兩段，共八段的寫作規劃；每段交代新增資訊、推進方式與依據。由系統比對命題及原文來源，完成後交由作者修改並核准。")}><RotateCcw size={14}/>請 AI 重新規劃</button>}
+                  {!task && d.outline.length === 8 && <button type="button" className="dk-btn quiet" disabled={!canReplan} onClick={() => rewritePlan("請依目前題目、來源與文章方向，重新提出四個小標題、各兩段，共八段的寫作規劃；每段交代新增資訊、推進方式與依據。由系統比對命題及原文來源，完成後交由作者修改並核准。")}><RotateCcw size={14}/>重新規劃</button>}
                   {task ? null
-                    : flow.planned ? <button type="button" className="dk-btn primary" disabled={!connected || !canEdit || busy} onClick={startDraft}><Sparkles size={15}/>{hasBody ? "重新撰寫全文" : "開始撰寫全文"}</button>
+                    : flow.planned ? <button type="button" className="dk-btn primary" disabled={!connected || !canEdit || busy} onClick={startDraft}><PenLine size={15}/>{hasBody ? "重新撰寫全文" : "開始撰寫全文"}</button>
                     : d.outline.length === 8 ? <button type="button" className="dk-btn primary" disabled={!canEdit || busy} onClick={approveAndDraft}><Check size={15}/>核准大綱並開始撰寫</button>
-                    : <button type="button" className="dk-btn primary" disabled={!canReplan} onClick={() => rewritePlan("請規劃四個小標題，各兩段；逐段列出內容、依據與方向，由系統比對命題及來源。")}><Sparkles size={15}/>請 AI 產生大綱</button>}
+                    : <button type="button" className="dk-btn primary" disabled={!canReplan} onClick={() => rewritePlan("請規劃四個小標題，各兩段；逐段列出內容、依據與方向，由系統比對命題及來源。")}><Layers3 size={15}/>產生大綱</button>}
                   {!task && hasBody && <button type="button" className="dk-btn" onClick={() => setStage(2)}>看全文<ArrowRight size={14}/></button>}
                 </footer>
               </>}
             </div>}
             {stage === 2 && <div className="dk-view" key="s2">
-              {!hasBody && !preview && !writing ? <div className="dk-empty"><PenLine size={30}/><b>還沒有全文</b><p>{flow.planned ? "大綱已核准，按下面的按鈕，AI 會分四大段撰寫，寫完自動用作者筆法潤飾並做初步檢核。" : "先在「大綱」核准題目與八段安排，AI 才會開始撰寫。"}</p>{flow.planned ? <button type="button" className="dk-btn primary" disabled={!connected || !canEdit || busy} onClick={startDraft}><Sparkles size={15}/>開始撰寫全文</button> : <button type="button" className="dk-btn primary" onClick={() => setStage(1)}>前往大綱</button>}</div> : <>
+              {!hasBody && !preview && !writing ? <div className="dk-empty"><PenLine size={30}/><b>還沒有全文</b><p>{flow.planned ? "大綱已核准，按下面的按鈕就會分四大段撰寫，寫完自動用作者筆法潤飾並做初步檢核。" : "先在「大綱」核准題目與八段安排，才會開始撰寫。"}</p>{flow.planned ? <button type="button" className="dk-btn primary" disabled={!connected || !canEdit || busy} onClick={startDraft}><PenLine size={15}/>開始撰寫全文</button> : <button type="button" className="dk-btn primary" onClick={() => setStage(1)}>前往大綱</button>}</div> : writing && presentation.active && !hasBody && !preview ? <WorkScene mode="write" title="正在動筆寫第一大段" hint="全文分四大段撰寫，寫完會自動用作者筆法潤飾並做初步檢核。整篇約需 4～8 分鐘，寫好的段落會先出現在這裡。" fallback={presentation.detail} elapsed={presentation.elapsedSeconds ?? 0} canStop={presentation.canStop} stopBusy={stopBusy} onStop={stopTask}/> : <>
                 {writing && presentation.active && <WritingProgress action={task.action} sections={groupsCompleted} stage={statusText}/>}
                 <div className="dk-editor">
                   <A4Editor editPlanFields={false} doc={d} preview={preview ? { ...preview, sectionHeadings: preview.sectionHeadings ?? d.sectionHeadings } : null} disabled={!canEdit} onChange={patch} onSelection={setSelection}/>
@@ -878,7 +908,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                       <div><b>已圈選 {countWords(selection.text)} 字</b><span>{selection.text.slice(0, 65)}</span><IconButton type="button" icon={X} label="取消圈選" onClick={() => setSelection(null)}/></div>
                       <label>
                         <input aria-label="圈選修訂要求" placeholder="例如：縮短這段，保留原有論點" maxLength={6000} value={revisionText} onChange={e => setRevisionText(e.target.value)}/>
-                        <button disabled={!connected || !canEdit || busy || !revisionText.trim()}>修訂選取 <Sparkles size={13}/></button>
+                        <button disabled={!connected || !canEdit || busy || !revisionText.trim()}>修訂選取 <PenLine size={13}/></button>
                       </label>
                     </form>
                   )}
@@ -887,15 +917,16 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                   <span className="grow">
                     <span className={"dk-chip " + (!words ? "" : wordsOk ? "ok" : "warn")} title={`目標 ${d.minWords}–${d.maxWords} 字`}>{words} 字</span>
                     <span className={"dk-chip " + (!paraCount ? "" : paraCount === 8 ? "ok" : "warn")}>{paraCount} 段</span>
-                    {hasBody && !task && (lint.length ? <span className="dk-lint">{lint.slice(0, 3).map(i => <span key={i.label} className={"dk-chip " + (i.hard ? "bad" : "warn")} title={`出現：${i.sample}`}>{i.label}{i.count > 1 ? ` ×${i.count}` : ""}</span>)}{lint.length > 3 && <span className="dk-chip warn">另 {lint.length - 3} 項</span>}<button type="button" className="dk-btn" disabled={!connected || !canEdit || busy} onClick={fixLint} title="請 AI 只清除這些用語，其餘內容不動"><Wand2 size={14}/>一鍵清除</button></span> : <span className="dk-chip ok"><Check size={11}/>未檢出 AI 用語</span>)}
-                    {preview ? <span>已收到部分草稿，等待完整回填</span> : task ? <span>AI 處理期間暫停編輯</span> : !selection && hasBody ? <span>可直接改字；圈選文字可交給 AI 修</span> : null}
+                    {hasBody && !task && (lint.length ? <span className="dk-lint">{lint.slice(0, 3).map(i => <span key={i.label} className={"dk-chip " + (i.hard ? "bad" : "warn")} title={`出現：${i.sample}`}>{i.label}{i.count > 1 ? ` ×${i.count}` : ""}</span>)}{lint.length > 3 && <span className="dk-chip warn">另 {lint.length - 3} 項</span>}<button type="button" className="dk-btn" disabled={!connected || !canEdit || busy} onClick={fixLint} title="只清除這些用語，其餘內容不動"><Eraser size={14}/>一鍵清除</button></span> : <span className="dk-chip ok"><Check size={11}/>未檢出 AI 用語</span>)}
+                    {preview ? <span>已收到部分草稿，等待完整回填</span> : task ? <span>處理期間暫停編輯</span> : !selection && hasBody ? <span>可直接改字；圈選文字可請小青修</span> : null}
                   </span>
-                  <button type="button" className="dk-btn" disabled={!hasBody || !!task} onClick={() => setModal("polish")}><Sparkles size={14}/>潤飾修改</button>
+                  <button type="button" className="dk-btn" disabled={!hasBody || !!task} onClick={() => setModal("polish")}><Feather size={14}/>潤飾修改</button>
                   <button type="button" className="dk-btn primary" disabled={!hasBody || !!task} onClick={goDeliver}><PackageCheck size={16}/>完成，前往交付</button>
                 </footer>
               </>}
             </div>}
             {stage === 3 && <div className="dk-view" key="s3">
+              {qualityState === "run" && presentation.active && <WorkScene compact mode="check" title="正在逐句核對來源" hint="逐段核對命題、來源與事件日期，再做九維評分。約需 2～4 分鐘。" fallback={presentation.detail} elapsed={presentation.elapsedSeconds ?? 0} canStop={presentation.canStop} stopBusy={stopBusy} onStop={stopTask}/>}
               <div className="dk-deliver dk-scroll">
                 <section className="dk-card">
                   <h3><ListChecks size={19}/>交付前檢查</h3>
@@ -903,9 +934,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                   <ul className="dk-checks">
                     <li data-s={flow.planned ? "ok" : "bad"}>{checkIcon(flow.planned ? "ok" : "bad")}<div><b>大綱已由你核准</b>{!flow.planned && <small>題目或大綱改過後需要重新核准。</small>}</div>{!flow.planned && <button type="button" className="dk-btn" onClick={() => setStage(1)}>前往大綱</button>}</li>
                     <li data-s={report.blocking.length ? "bad" : "ok"}>{checkIcon(report.blocking.length ? "bad" : "ok")}<div><b>版面規格：{words} 字・{paraCount} 段</b><small>{report.blocking.length ? report.blocking.slice(0, 4).map(i => i.message).join(" ") + (report.blocking.length > 4 ? ` 另有 ${report.blocking.length - 4} 項。` : "") : `題目、字數（${d.minWords}–${d.maxWords}）、段數與小標都符合〈${d.column}〉規格。`}</small></div>{!!report.blocking.length && <button type="button" className="dk-btn" onClick={() => setStage(2)}>回全文修改</button>}</li>
-                    <li data-s={hardLint.length ? "bad" : lint.length ? "warn" : "ok"}>{checkIcon(hardLint.length ? "bad" : lint.length ? "warn" : "ok")}<div><b>AI 用語掃描</b><small>{lint.length ? lintSummary(lint) : "正文沒有罐頭導引詞、冒號、雙破折號、八股警鐘句與翻譯腔。"}</small></div>{!!lint.length && <button type="button" className="dk-btn" disabled={!connected || !canEdit || busy} onClick={fixLint}><Wand2 size={14}/>一鍵清除</button>}</li>
+                    <li data-s={hardLint.length ? "bad" : lint.length ? "warn" : "ok"}>{checkIcon(hardLint.length ? "bad" : lint.length ? "warn" : "ok")}<div><b>AI 用語掃描</b><small>{lint.length ? lintSummary(lint) : "正文沒有罐頭導引詞、冒號、雙破折號、八股警鐘句與翻譯腔。"}</small></div>{!!lint.length && <button type="button" className="dk-btn" disabled={!connected || !canEdit || busy} onClick={fixLint}><Eraser size={14}/>一鍵清除</button>}</li>
                     <li data-s={sources.length >= 2 ? "ok" : "warn"}>{checkIcon(sources.length >= 2 ? "ok" : "warn")}<div><b>來源 {sources.length} 筆</b><small>可點開逐筆查看標題、發布機構與原文摘錄。</small></div><button type="button" className="dk-btn" onClick={() => setModal("evidence")}>查看來源</button></li>
-                    <li data-s={qualityState}>{checkIcon(qualityState)}<div><b>逐句來源查核與九維評分{flow.quality.current ? `：${flow.quality.total} 分（門檻 ${flow.quality.threshold}）` : ""}</b><small>{qualityState === "run" ? "系統正在逐段核對命題、來源與事件日期，約需 2～4 分鐘。" : qualityState === "warn" ? (flow.planned ? "尚未查核，或正文改過需要重新查核。" : "大綱核准後才能查核。") : qualityState === "ok" ? "全部通過。" : "有未通過項目，請看報告並交給 AI 修訂。"}</small></div>
+                    <li data-s={qualityState}>{checkIcon(qualityState)}<div><b>逐句來源查核與九維評分{flow.quality.current ? `：${flow.quality.total} 分（門檻 ${flow.quality.threshold}）` : ""}</b><small>{qualityState === "run" ? "系統正在逐段核對命題、來源與事件日期，約需 2～4 分鐘。" : qualityState === "warn" ? (flow.planned ? "尚未查核，或正文改過需要重新查核。" : "大綱核准後才能查核。") : qualityState === "ok" ? "全部通過。" : "有未通過項目，請看報告並交給小青修訂。"}</small></div>
                       {qualityState === "warn" ? <button type="button" className="dk-btn" disabled={!qualityReady || busy} onClick={runQuality}><ShieldCheck size={14}/>開始查核</button> : qualityState !== "run" ? <button type="button" className="dk-btn" onClick={() => setModal("quality")}>看查核報告</button> : null}</li>
                     <li data-s={flow.accepted ? "ok" : "warn"}>{checkIcon(flow.accepted ? "ok" : "warn")}<div><b>作者確認最終稿</b><small>{flow.accepted ? "你已確認目前稿件；之後再修改會使這次確認失效。" : flow.reviewed ? "以上都通過了，請讀過全文後確認。" : "以上項目通過後才能確認。"}</small></div>
                       {!flow.accepted && <button type="button" className="dk-btn primary" disabled={!flow.reviewed || !canEdit} onClick={() => setConfirm({ title: "確認最終稿", message: "我已閱讀全文並核對關鍵來源，接受目前稿件。後續修改會使這次確認失效。", onConfirm: () => pw({ finalAccepted: articleSignature(d) }) })}><Check size={15}/>確認最終稿</button>}</li>
@@ -927,17 +958,17 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             </div>}
           </main>
           {copilotOpen ? (
-            <aside className="dk-copilot" data-open="true" aria-label="AI 編輯對話">
+            <aside className="dk-copilot" data-open="true" aria-label="和小青對話">
               <header>
-                <h2><MessageCircle size={16}/>AI 編輯</h2>
+                <h2><Mascot mode={task && presentation.active ? "walk" : "idle"} size={40}/>問小青<small>你的編輯助理</small></h2>
                 <button type="button" title="更新對話" aria-label="更新對話" disabled={busy} onClick={() => act(() => state.refresh())}><RefreshCw size={15}/></button>
-                <button type="button" title="收起 AI 編輯，把空間讓給稿台" aria-label="收起 AI 編輯" onClick={() => setCopilotOpen(false)}><PanelRightClose size={16}/></button>
+                <button type="button" title="收起對話，把空間讓給稿台" aria-label="收起對話" onClick={() => setCopilotOpen(false)}><PanelRightClose size={16}/></button>
               </header>
               <div className="dk-feed" ref={feedRef} tabIndex={0} aria-label="對話紀錄" onScroll={e => { const el = e.currentTarget; followFeed.current = el.scrollHeight - el.scrollTop - el.clientHeight < 45; }}>
-                {!conversation.length && !task && <p className="dk-feed-empty">這裡是你和 AI 編輯的對話。<br/>隨時可以問它、請它換切角、改題目或改某一段；它正在做什麼也會顯示在這裡。</p>}
+                {!conversation.length && !task && <p className="dk-feed-empty">有事就問小青。<br/>可以請牠換切角、改題目或改某一段；牠正在做什麼也會記在這裡。</p>}
                 {conversation.map(e => (
                   <article key={e.id} className={"dk-msg " + (e.kind === "queued" ? "user" : e.kind === "progress" ? "work" : "ai")}>
-                    <div><b>{e.kind === "queued" ? "你" : e.kind === "progress" ? taskNames[e.stage] : e.kind === "cancelled" ? "已取消" : "AI 編輯"}</b><time>{clock(e.at)}</time></div>
+                    <div><b>{e.kind === "queued" ? "你" : e.kind === "progress" ? taskNames[e.stage] : e.kind === "cancelled" ? "已取消" : "小青"}</b><time>{clock(e.at)}</time></div>
                     <p>{conversationSummary(e.summary)}</p>
                   </article>
                 ))}
@@ -954,22 +985,21 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 {paused && <JobRecovery presentation={presentation} busy={busy || stopBusy} checkpointDetail={pausedDraftDetail} onRetry={() => act(state.retryTask)} onResume={() => act(state.resumeTask)}/>}
                 <div className="dk-compose-box">
                   <textarea aria-label="給 AI 的指令" value={command} disabled={cloud && !state.ready} maxLength={6000} rows={2}
-                    placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : ["想換方向？告訴 AI，例如：改找海警與灰色地帶的切角", "想調整大綱？例如：第二大段改談成本與限制", "想改全文？例如：第三段數據太多，改寫對我國的影響", "還想調整什麼？直接告訴 AI"][stage]}
+                    placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : ["想換方向？例如：改找海警與灰色地帶的切角", "想調整大綱？例如：第二大段改談成本與限制", "想改全文？例如：第三段數據太多，改寫對我國的影響", "還想調整什麼？直接說"][stage]}
                     onChange={e => setCommand(e.target.value)}
                     onInput={e => { const el = e.currentTarget; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 180) + "px"; }}
                     onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && command.trim() && !busy && !task) { e.preventDefault(); run("discuss", command); } }}/>
                   <button className="dk-send" type="submit" aria-label="送出" title="送出（Enter）" disabled={!canEdit || busy || !command.trim()}><Send size={15}/></button>
                 </div>
-                <small>{task ? "AI 處理中；完成後才能送出下一則。" : busy ? "正在送出…" : "Enter 送出・Shift＋Enter 換行"}</small>
+                <small>{task ? "處理中；完成後才能送出下一則。" : busy ? "正在送出…" : "Enter 送出・Shift＋Enter 換行"}</small>
               </form>
             </aside>
           ) : (
-            <aside className="dk-copilot" data-open="false" aria-label="AI 編輯（已收起）">
-              <button type="button" title="展開 AI 編輯" onClick={() => setCopilotOpen(true)}><PanelRightOpen size={17}/>AI 編輯{task ? "・處理中" : ""}</button>
-            </aside>
+            null
           )}
         </div>
       </div>
+      {cheer && <button type="button" className="dk-cheer" onClick={() => setCheer("")} aria-live="polite"><Mascot mode="cheer" size={74}/><span>{cheer}</span></button>}
       {confirm && (
         <Confirm
           {...confirm}

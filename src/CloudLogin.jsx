@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getHostIdentity, setHostIdentity, resetHostSession, readRecovery, SESSION_EXPIRED_EVENT } from "./lib/host-bridge.mjs";
-const intelligenceMark = "icons/qingbao-mark-v13.png";
+const intelligenceMark = "icons/qingbao-mark-v14.png";
 import "./CloudLogin.css";
 
 // This browser-only list contains successful account names, never credentials or a site-wide directory.

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Search, List, FileText, CheckCircle2, AlertTriangle, Sparkles, Brain, PenLine, Loader2 } from "lucide-react";
+import Mascot from "./Mascot.jsx";
 import { subscribeLive, prettyModel, EFFORT } from "../lib/live-feed.mjs";
 
 const ICONS = { search: Search, list: List, doc: FileText, check: CheckCircle2, alert: AlertTriangle, spark: Sparkles };
@@ -62,8 +63,13 @@ export function WritingProgress({ action, sections = 0, stage }) {
   const total = draft ? 5 : 1, done = draft ? Math.min(sections, 4) : 0;
   const phase = !draft ? "依你的意見潤飾修改" : sections >= 4 ? "作者指紋潤飾與初步檢核" : `撰寫第 ${sections + 1} / 4 大段`;
   const pct = Math.round(((done + (live?.text ? 0.5 : 0.15)) / total) * 100);
-  return <div className="writing-progress" role="status" aria-live="polite">
-    <div><b><Loader2 size={13} className="spin"/>{phase}</b><span>{live?.text ? `本步已產生 ${n(live.text)} 字` : live?.thinking ? "構思中" : stage}</span></div>
-    <i style={{ "--p": `${Math.min(96, pct)}%` }}/>
+  const at = draft ? Math.min(sections, 4) : 0;
+  return <div className="writing-progress dk-track" role="status" aria-live="polite" style={{ "--p": `${Math.min(96, pct)}%` }}>
+    <div><b>{phase}</b><span>{live?.text ? `本步已寫 ${n(live.text)} 字` : live?.thinking ? "構思中" : stage}</span></div>
+    <div className="dk-track-line" aria-hidden="true">
+      <i/>
+      {draft && ["一", "二", "三", "四", "潤飾"].map((t, i) => <em key={t} data-s={i < at ? "done" : i === at ? "now" : "wait"} style={{ left: `${(i + 1) * 20}%` }}>{t}</em>)}
+      <span className="dk-track-runner"><Mascot mode="walk" size={58}/></span>
+    </div>
   </div>;
 }
