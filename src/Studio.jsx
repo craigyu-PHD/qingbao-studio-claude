@@ -36,6 +36,17 @@ import {
   ChevronsDown,
   KeyRound,
   LayoutGrid,
+  PanelRightClose,
+  PanelRightOpen,
+  TriangleAlert,
+  CircleAlert,
+  Loader2,
+  Plus,
+  Undo2,
+  PackageCheck,
+  Wand2,
+  ListChecks,
+  ArrowRight,
 } from "lucide-react";
 import AppearanceMenu, { useAppearance } from "./components/AppearanceMenu.jsx";
 import {
@@ -56,6 +67,7 @@ import {
   fingerprint,
   parseBackup,
   safeUrl,
+  outlineTemplate,
 } from "./lib/core.mjs";
 import {
   emptyWorkflow,
@@ -69,9 +81,10 @@ import {
   researchData,
   topicDocument,
   AUTHOR,
+  inspectPlanningTitle,
 } from "./lib/collaboration.mjs";
+import { lintEditorial, lintSummary } from "./lib/editorial-standard.mjs";
 import A4Editor from "./components/A4Editor.jsx";
-import { useResizableWorkspace } from "./lib/useResizableWorkspace.jsx";
 import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport, unlockProviders, lockProviders } from "./lib/host-bridge.mjs";
 import InlinePlan from "./components/InlinePlan.jsx";
 import KeySetupWizard from "./components/KeySetupWizard.jsx";
@@ -210,7 +223,6 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     setModal(panel);
     if (guest) refreshSession?.().catch(error => setNotice(error.message));
   }
-  const layout = useResizableWorkspace();
   const taskRef = useRef(null);
   const feedRef = useRef(null),
     followFeed = useRef(true);
@@ -309,7 +321,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     }),
     [selection, setSelection] = useState(null),
     [revisionText, setRevisionText] = useState(""),
-    [activePanel, setActivePanel] = useState(null),
+    [stage, setStage] = useState(0),
+    [mobileView, setMobileView] = useState("stage"),
+    [copilotOpen, setCopilotOpen] = useState(() => { try { return localStorage.getItem("qingbao-copilot-v1") !== "closed"; } catch { return true; } }),
     [polishText, setPolishText] = useState(""),
     [fontScale, setFontScale] = useState(() => {
       try {
@@ -320,6 +334,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       }
     });
   const appearance = useAppearance();
+  // 舊流程以「目前面板」切換焦點；新版改成切換步驟。
+  const setActivePanel = id => { if (id === "outline") setStage(1); else if (id === "editor") setStage(2); };
+  useEffect(() => { try { localStorage.setItem("qingbao-copilot-v1", copilotOpen ? "open" : "closed"); } catch {} }, [copilotOpen]);
   const [topCollapsed, setTopCollapsed] = useState(() => { try { return localStorage.getItem("qingbao-top-collapsed-v1") === "1"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("qingbao-top-collapsed-v1", topCollapsed ? "1" : "0"); } catch {} }, [topCollapsed]);
   useGuestQuotaRefresh({ guest, ready: state.ready, identityId: identity?.id, job: state.job, refreshSession, onError: setNotice });
@@ -358,7 +375,6 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     }));
   useEffect(() => {
     if (!task) return;
-    if (["compose", "draft", "revise"].includes(task.action)) setActivePanel("editor");
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -379,6 +395,14 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     if (!browserMode || !task) return;
     return subscribeLive(() => { if (followFeed.current && feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight; });
   }, [task?.id]);
+  const stageDoc = useRef(null);
+  useEffect(() => {
+    // AI 開始做哪一步，畫面就跟到哪一步；換稿件時回到該稿件目前該做的步驟。使用者自己切換的步驟不會被拉走。
+    const mapped = task ? { research: 0, outline: 1, draft: 2, compose: 2, revise: 2, quality: 3 }[task.action] : undefined;
+    if (mapped !== undefined) { setStage(mapped); if (mapped !== 0) setMobileView("stage"); }
+    else if (stageDoc.current !== d.id) setStage(d.body.trim() ? 2 : d.topic.trim() || d.outline.length ? 1 : 0);
+    stageDoc.current = d.id;
+  }, [d.id, task?.id]);
   async function act(fn) {
     setNotice("");
     setBusy(true);
@@ -618,423 +642,334 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     await state.restartWorkspace();
     setPreviousDraft(previous);
     setCommand(""); setSelection(null); setRevisionText("");
-    setActivePanel(null); setModal(""); layout.reset();
+    setModal("");
     setNotice("已清空重來；上一稿已保存，可按「復原上一稿」。");
   });
+  // ===== 第十一版「編輯台」：一次只看目前步驟，右側常駐 AI 編輯 =====
+  const shownBody = preview?.body ?? d.body;
+  const words = countWords(shownBody), paraCount = paragraphs(shownBody).length;
+  const wordsOk = words >= d.minWords && words <= d.maxWords;
+  const hasBody = !!d.body.trim();
+  const writing = !!task && ["draft", "compose", "revise"].includes(task.action);
+  const titleCheck = inspectPlanningTitle(planDoc.title, d.column);
+  const lint = hasBody ? lintEditorial(d.body) : [];
+  const hardLint = lint.filter(i => i.hard);
+  const outlineReady = !!d.title.trim() && !!d.thesis.trim() && d.sectionHeadings?.length === 4 && d.sectionHeadings.every(x => x.trim()) && d.outline.length === 8 && d.outline.every(x => x.note.trim());
+  const planFilled = (planDoc.outline || []).filter(p => p.note?.trim()).length;
+  const planReadonly = !canEdit || !!planPreview;
+  const hasPlanArea = !!(d.topic.trim() || d.outline.length || hasBody || planPreview);
+  const stageInfo = [
+    ["選題", "告訴 AI 想寫的方向，它會查近期新聞，提出五個候選主題；選一題就開始規劃。"],
+    ["大綱", "題目、文章方向與四大段八小段都在這一頁；直接改字，改好按右下角核准。"],
+    ["全文", "AI 依核准的大綱撰寫並自動潤飾；可以直接改字，或圈選一段交給 AI 修。"],
+    ["交付", "系統逐項檢查，全部通過並由你確認最終稿後，即可下載投稿用 Word。"],
+  ];
+  const stageLock = [
+    "",
+    hasPlanArea ? "" : "請先在「選題」選定一個主題",
+    hasBody || flow.planned || writing ? "" : "請先在「大綱」核准大綱",
+    hasBody ? "" : "全文完成後才能交付",
+  ];
+  const stageDone = [flow.selected, flow.planned, flow.drafted, flow.accepted];
+  const stageBusy = task ? { research: 0, outline: 1, draft: 2, compose: 2, revise: 2, quality: 3 }[task.action] : -1;
+  const setPlan = value => { if (!planReadonly) patch(value); };
+  const setHeading = (index, value) => { const next = [...(d.sectionHeadings || [])]; while (next.length <= index) next.push(""); next[index] = value; setPlan({ sectionHeadings: next }); };
+  const setOutlineNote = (index, note) => { const next = d.outline.length ? [...d.outline] : outlineTemplate(); while (next.length <= index) next.push({ ...outlineTemplate()[next.length] }); next[index] = { ...next[index], note }; setPlan({ outline: next }); };
+  const approveAndDraft = () => {
+    if (!flow.selected) return setNotice("事件或分析問題改過了，請先按上方「確認修改後的事件」。");
+    if (!outlineReady) return setNotice("還不能核准：請確認正式題目與文章方向都已填寫，四個小標題與八段規劃沒有空白。");
+    const go = async () => {
+      await state.flush();
+      const current = state.getCurrentDoc();
+      if (current.id !== d.id || !workflowStatus(current).selected) throw Error("題目或大綱已變更，請確認目前規劃後重新核准。");
+      patch({ collaboration: { ...(current.collaboration || emptyWorkflow()), outlineApproved: planSignature(current), finalAccepted: "" } }, current.id);
+      await state.flush();
+      if (!connected) throw Error("大綱已核准；但目前連不上 Claude，請先設定或解鎖金鑰，再按「開始撰寫全文」。");
+      setStage(2);
+      await state.runTask("draft", draftPrompt);
+    };
+    if (hasBody) setConfirm({ title: "核准大綱並重新撰寫全文", message: "目前正文會保留在版本紀錄；新全文仍須由你審閱。", label: "核准並重寫", onConfirm: go });
+    else if (!titleCheck.passed) setConfirm({ title: "題目還不合專欄規格", message: `${titleCheck.issues.map(i => i.message).join(" ")} 可以先照這個題目撰寫，但交付前仍須修正題目。`, label: "仍要撰寫", onConfirm: go });
+    else act(go);
+  };
+  const runQuality = () => act(async () => {
+    await state.flush();
+    const current = state.getCurrentDoc();
+    if (!workflowStatus(current).drafted) {
+      patch({ collaboration: { ...(current.collaboration || emptyWorkflow()), draftFor: planSignature(current) } }, current.id);
+      await state.flush();
+    }
+    await state.runTask("quality", "請檢核目前全文，逐段核對命題、原文來源、事件日期與分析方向，列出配分依據及修訂建議。");
+  });
+  const qualityReady = connected && canEdit && flow.planned && hasBody;
+  const goDeliver = () => { setStage(3); if (qualityReady && !flow.quality.current) runQuality(); };
+  const fixLint = () => act(async () => {
+    setStage(2);
+    await state.runTask("revise", `請依作者指紋與論事規格清除下列 AI 用語與版面問題，其餘內容、事實、來源與段落任務不變，修改後自行依七道門檻複查：${lintSummary(lint)}`);
+  });
+  const stopTask = async () => {
+    setStopBusy(true); setNotice("");
+    try { await state.cancelTask(); } catch (e) { setNotice(e.message); }
+    finally { setStopBusy(false); }
+  };
+  const exportOff = busy || (!cloud && !browserMode && !exportDir.trim());
+  const claudeProvider = providers.find(p => p.id === "claude");
+  const keyState = providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing";
+  const checkIcon = s => s === "ok" ? <CircleCheck size={18}/> : s === "run" ? <Loader2 size={18} className="spin"/> : s === "bad" ? <CircleAlert size={18}/> : <TriangleAlert size={18}/>;
+  const qualityState = task?.action === "quality" ? "run" : !flow.quality.current ? "warn" : flow.quality.passed ? "ok" : "bad";
   return (
     <div
-      className={"studio v9 workbench-continuous " + (motion ? "motion-on" : "motion-off") + (fontScale >= 1.3 ? " large-type" : "")}
+      className={"studio v9 workbench-continuous desk " + (motion ? "motion-on" : "motion-off") + (fontScale >= 1.3 ? " large-type" : "")}
       style={{ "--ui-scale": fontScale }}
       data-theme={theme}
       data-accent={appearance.accent}
       data-surface={appearance.surface}
-      data-top={topCollapsed ? "collapsed" : "open"}
-      onPointerMove={(e) => {
-        const panel = e.target.closest?.(".workspace-layout > .panel, .workflow-step");
-        if (!panel) return;
-        const r = panel.getBoundingClientRect();
-        panel.style.setProperty("--mx", `${e.clientX - r.left}px`);
-        panel.style.setProperty("--my", `${e.clientY - r.top}px`);
-      }}
-      data-active-panel={activePanel || "overview"}
-      data-resizing={layout.dragging}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !modal && !confirm)
-          setActivePanel(null);
-      }}
+      data-stage={stage}
     >
-      <div className="aurora" aria-hidden="true"><i/><i/><i/></div>
-      {topCollapsed ? (
-        <button type="button" className="expand-handle" onClick={() => setTopCollapsed(false)} title="展開上方工具列" aria-label="展開上方工具列"><ChevronsDown size={13}/>展開</button>
-      ) : (
-      <header className="topbar qb-bar">
-        <div className="brand">
-          <img className="brand-mark" src={intelligenceMark} alt="青報寫作室圖示"/>
-          <strong>青報寫作室</strong>
-          <i className={"conn-dot " + (connected ? "on" : "")} title={(connected ? "已就緒" : "啟動中") + "・" + (state.saveState === "saved" ? "已儲存" : state.saveState === "saving" ? "儲存中" : state.saveState === "blocked" ? "儲存受阻" : "連接中")}/>
-        </div>
-        <nav className="qb-steps" aria-label="寫作進度">
-          {[["主題", flow.selected], ["大綱", flow.planned], ["全文", flow.drafted], ["潤飾", flow.reviewed]].map(([label, done], i) => (
-            <span key={label} aria-current={i === currentStep ? "step" : undefined} data-state={done ? "done" : i === currentStep ? "current" : "wait"}>
-              <i>{done ? <Check size={10}/> : i + 1}</i>{label}
-            </span>
+      <aside className="dk-rail" aria-label="寫作步驟與工具">
+        <div className="dk-brand"><img src={intelligenceMark} alt="青報寫作室圖示"/><b>青報寫作室</b></div>
+        <nav className="dk-steps" aria-label="寫作步驟">
+          {stageInfo.map(([label], i) => (
+            <button key={label} type="button" className="dk-step" aria-current={stage === i ? "step" : undefined}
+              data-state={stageDone[i] ? "done" : "wait"} data-busy={stageBusy === i} disabled={!!stageLock[i]}
+              title={stageLock[i] || `第 ${i + 1} 步：${label}${stageDone[i] ? "（已完成）" : ""}`} onClick={() => setStage(i)}>
+              <i>{i + 1}</i><span>{label}</span>{stageDone[i] && <em><Check size={10} strokeWidth={3.5}/></em>}
+            </button>
           ))}
         </nav>
-        <fieldset className="qb-scope" disabled={!canEdit || busy} aria-label="本篇研究範圍" title={d.column === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"}>
-          <select aria-label="選擇專欄" value={d.column} onChange={e => patch({column: e.target.value})}>{["兩岸論壇", "國際瞭望"].map(c => <option key={c}>{c}</option>)}</select>
-          <select aria-label="研究期間" value={w.days} onChange={e => pw({days: Number(e.target.value)})}>{[7,14,30,90,180,365].map(n => <option key={n} value={n}>近 {n} 天</option>)}</select>
-        </fieldset>
-        <div className="activity-marquee" aria-label="搜尋與證據跑馬燈">
-          <button
-            className="evidence-backup"
-            onClick={() => setModal("evidence")}
-          >
-            來源 {sources.length}
-          </button>
-          <strong className={presentation.moving ? "marquee-running" : ""}>
-            {notice || state.storageError || statusText}
-          </strong>
-          <div className="marquee-window" tabIndex={0}>
-            <div className="marquee-track" data-moving={presentation.moving} style={{ "--marquee-duration": Math.max(30, Math.round((String(presentation.detail || "").length + (latest?.queries || []).join("").length + (latest?.sources || []).reduce((n, x) => n + String(x.title || x.url || "").length + 8, 0)) * 0.3)) + "s" }}>
-              <span>{presentation.detail}</span>
-              {(latest?.queries || []).map((q, i) => (
-                <span key={i}>已查詢：{q}</span>
-              ))}
-              {(latest?.sources || []).map((s, i) => (
-                <a
-                  key={s.url}
-                  href={safeUrl(s.url) || undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  已回報來源：{s.title}
-                </a>
-              ))}
-            </div>
-          </div>
-          {task && (
-            <>
-              <span className="elapsed-time">
-                {presentation.elapsedSeconds}{" "}
-                秒
-              </span>
-              {!currentJob && activeDelivery?.status === "failed" && (
-                <button onClick={() => act(state.retryDelivery)}>
-                  重試
-                </button>
-              )}
-              <IconButton
-                icon={Square}
-                label={stopBusy ? "正在停止任務" : presentation.active ? "停止本次任務" : "結束此任務"}
-                disabled={stopBusy || !presentation.canStop}
-                onClick={async () => {
-                  setStopBusy(true); setNotice("");
-                  try { await state.cancelTask(); } catch (e) { setNotice(e.message); }
-                  finally { setStopBusy(false); }
-                }}
-              />
-            </>
-          )}
-        </div>
-        <div className="qb-tools">
-          <button className="doc-icon" onClick={() => setModal("library")} title={"稿件：" + (d.title || "未命名稿件")} aria-label="切換稿件"><FolderOpen size={16}/></button>
-          {browserMode && <button className="key-icon" onClick={() => setModal(providerSnapshot.current?.keySealed ? "models" : "setup")} title={providerSnapshot.current?.keySealed ? (keyLocked ? "金鑰已上鎖" : `模型：${(providers.find(p => p.id === "claude")?.model || "").replace(/^claude-/, "")} · 強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[providers.find(p => p.id === "claude")?.effort] || "—"}`) : "設定金鑰"} aria-label="金鑰、模型與強度設定"><KeyRound size={16}/><em className={`key-dot ${providerSnapshot.current?.keySealed ? (keyLocked ? "locked" : "ready") : "missing"}`}/></button>}
-          {browserMode && <button className={`archive-icon ${archive.status.state}`} onClick={() => setModal("archive")} title={"文章紀錄・" + (archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "auth" ? "點此重新連接 Google" : archive.status.state === "error" ? "存檔失敗" : "Google 雲端硬碟")} aria-label="文章紀錄與 Google 雲端硬碟存檔"><Cloud size={16}/>{archive.status.state !== "idle" && <em/>}</button>}
-          {browserMode && providerSnapshot.current?.keySealed && !keyLocked && <button onClick={lockNow} disabled={!!task} title={task ? "任務執行中無法上鎖" : "立即上鎖，需再輸入 PIN 才能進入"} aria-label="上鎖"><Lock size={16}/></button>}
-          {cloud && identity && <button className="overview-button cloud-identity-button" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
-          {cloud && identity && <button className="overview-button cloud-logout-button" disabled={busy || !state.ready} onClick={logout}>登出</button>}
-          <button onClick={() => setModal("task-status")} title="任務狀態" aria-label="查看任務狀態"><Activity size={16}/></button>
-          <button onClick={clearWorkspace} disabled={busy || !state.ready || state.saveState === "blocked"} title="清空重來：保存上一稿、停止本次任務並開始空白新稿" aria-label="清空重來"><RefreshCw size={16}/></button>
-          {previousDraft && <button disabled={!canEdit || busy} title="復原上一稿" aria-label="復原上一稿" onClick={() => act(async () => {await state.flush();state.selectDoc(previousDraft);setPreviousDraft(null);setNotice("已復原上一稿。");})}><History size={16}/></button>}
-          <button onClick={layout.reset} title="還原三欄版面" aria-label="還原版面"><LayoutGrid size={16}/></button>
+        <div className="dk-rail-tools">
+          <button type="button" onClick={() => setModal("library")} title={"稿件：" + (d.title || "未命名稿件")} aria-label="切換稿件"><FolderOpen size={17}/></button>
+          <button type="button" onClick={clearWorkspace} disabled={busy || !state.ready || state.saveState === "blocked"} title="開新稿：目前這篇會先保存，可再復原" aria-label="開新稿"><Plus size={18}/></button>
+          {browserMode && <button type="button" onClick={() => setModal(providerSnapshot.current?.keySealed ? "models" : "setup")} title={keyState === "missing" ? "設定金鑰" : keyState === "locked" ? "金鑰已上鎖" : `模型：${(claudeProvider?.model || "").replace(/^claude-/, "")}・強度${({low:"低",medium:"中",high:"高",xhigh:"很高",max:"最高"})[claudeProvider?.effort] || "—"}`} aria-label="金鑰、模型與強度設定"><KeyRound size={17}/><em className={`dk-dot ${keyState}`}/></button>}
+          {browserMode && <button type="button" onClick={() => setModal("archive")} title={"文章紀錄・" + (archive.status.state === "saving" ? "存檔中…" : archive.status.state === "saved" ? "已存雲端" : archive.status.state === "auth" ? "點此重新連接 Google" : archive.status.state === "error" ? "存檔失敗" : "Google 雲端硬碟")} aria-label="文章紀錄與 Google 雲端硬碟存檔"><Cloud size={17}/>{archive.status.state !== "idle" && <em className={`dk-dot ${archive.status.state}`}/>}</button>}
+          {browserMode && providerSnapshot.current?.keySealed && !keyLocked && <button type="button" onClick={lockNow} disabled={!!task} title={task ? "任務執行中無法上鎖" : "立即上鎖，需再輸入 PIN 才能進入"} aria-label="上鎖"><Lock size={17}/></button>}
+          <button type="button" onClick={() => setModal("history")} title="正文版本紀錄" aria-label="正文版本紀錄"><History size={17}/></button>
           <AppearanceMenu theme={theme} setTheme={setTheme} {...appearance} fontScale={fontScale} setFontScale={setFontScale}/>
-          <button onClick={() => openSessionPanel("settings")} title="工具與設定" aria-label="工具與設定"><Settings2 size={16}/></button>
-          <button className="export-icon" disabled={!d.body.trim() || !d.title.trim()} onClick={() => setModal("export")} title="匯出" aria-label="匯出"><FileDown size={16}/>匯出</button>
-          <button className="collapse-top" onClick={() => setTopCollapsed(true)} title="收合工具列，三個方塊頂天立地" aria-label="收合工具列"><ChevronsUp size={16}/></button>
+          <button type="button" onClick={() => openSessionPanel("settings")} title="工具與設定" aria-label="工具與設定"><Settings2 size={17}/></button>
         </div>
-      </header>
-      )}
-      {(state.saveState === "blocked" || state.conflict) && (
-        <div className="workspace-alert" role="alert">
-          <span>
-            {state.conflict
-              ? "稿件有較新版本，未儲存修改已保留。"
-              : state.storageError || notice}
-          </span>
-          {state.saveState === "blocked" && (
-            <>
-              <button onClick={() => backup(true)}>下載副本</button>
-              <button
-                onClick={() =>
-                  setConfirm({
-                    title: "載入最新版本",
-                    message: "請先下載未儲存副本，再載入最新版本。",
-                    onConfirm: () => state.reload(),
-                  })
-                }
-              >
-                載入最新
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      <main
-        className="workspace-layout"
-        aria-label="同頁協作工作台"
-        ref={layout.ref}
-        style={layout.style}
-      >
-        <section
-          className="panel chat-panel"
-          aria-label="主題對話工作區"
-          style={layout.panelStyle("chat")}
-          {...panelFocus("chat")}
-        >
-          <PanelTitle icon={MessageCircle} kicker="步驟 1 · 找題" title="主題對話" onReset={() => layout.resetPanel("chat")}>
-            <button type="button" className="panel-reset" title={layout.chatFocused ? "還原三欄" : "放大對話區"} onClick={layout.toggleChatFocus}>{layout.chatFocused ? <Minimize2 size={14}/> : <Maximize2 size={14}/>}<span>{layout.chatFocused ? "還原" : "放大"}</span></button>
-            <IconButton
-              icon={RefreshCw}
-              label="更新協作動態"
-              disabled={busy}
-              onClick={() => act(() => state.refresh())}
-            />
-          </PanelTitle>
-          <div
-            className="chat-feed scroll-area"
-            ref={feedRef}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              followFeed.current =
-                el.scrollHeight - el.scrollTop - el.clientHeight < 45;
-            }}
-            aria-label="主題對話紀錄"
-            tabIndex={0}
-          >
-            {!conversation.length && (
-              <div className="chat-empty">
-                <span className="assistant-symbol">
-                  <Sparkles size={20} />
-                </span>
-                <b>想寫什麼，一起找切角</b>
-                <p>
-                  《青年日報》〈{d.column}
-                  〉。五個候選、一題推薦。先調整大綱，再寫全文。
-                </p>
-                <div className="chat-suggestions">
-                  {[`幫我找近 ${w.days} 天適合〈${d.column}〉的五個候選主題`, d.column === "兩岸論壇" ? "最近兩岸有哪些值得評論的政策變化？" : "最近國際局勢有哪些值得評論的新發展？", "我想寫國防與社會韌性，可以從哪些切角切入？"].map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => setCommand(t)}>{t}</button>)}
-                </div>
-
-              </div>
-            )}
-            {conversation.map((e) => (
-              <article
-                key={e.id}
-                className={
-                  "chat-message " +
-                  (e.kind === "queued"
-                    ? "user"
-                    : e.kind === "progress"
-                      ? "work-event"
-                      : "assistant")
-                }
-              >
-                <div>
-                  <b>
-                    {e.kind === "queued"
-                      ? "你"
-                      : e.kind === "progress"
-                        ? taskNames[e.stage]
-                        : e.kind === "cancelled"
-                          ? "已取消"
-                          : "AI 編輯"}
-                  </b>
-                  <time>{clock(e.at)}</time>
-                </div>
-                <p>{conversationSummary(e.summary)}</p>
-              </article>
-            ))}
-            {task && browserMode && presentation.active && <LiveActivity stage={statusText} detail={latest ? conversationSummary(latest.summary) : ""}/>}
-            {task && !(browserMode && presentation.active) && (
-              <div className="chat-working" role="status">
-                <Activity size={13} />
-                <div>
-                  <b>{statusText}</b>
-                  <p>{presentation.detail}</p>
-                  <small>
-                    已經過{" "}
-                    {presentation.elapsedSeconds ?? 0}{" "}
-                    秒 ·{" "}
-                    {presentation.active ? (latest ? `上次回報 ${lastReportAge} 秒前` : "尚未回報進度") : currentJob?.status === "cancelled" ? "已停止" : ["paused", "failed"].includes(currentJob?.status) ? "已暫停" : "本次執行已結束"}
-                  </small>
-                </div>
-              </div>
-            )}
-            {delivery &&
-              !events.some((e) => e.taskId === delivery.taskId) &&
-              delivery.status === "sending" && (
-                <article className="chat-message user">
-                  <b>你 · 傳送中</b>
-                  <p>{delivery.text}</p>
-                </article>
-              )}
-            {state.clarification && (
-              <article className="chat-message assistant">
-                <b>需要你補充</b>
-                <p>{state.clarification.summary}</p>
-                {state.clarification.questions.map((q, i) => (
-                  <p key={i}>{q}</p>
-                ))}
-              </article>
-            )}
-          </div>
-          <form
-            className="chat-composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (command.trim()) run("discuss", command);
-            }}
-          >
-            {!guest && browserMode && keyLocked && <div className="connection-help"><span>Claude 金鑰已上鎖。</span><Button type="button" variant="primary" onClick={() => setGate("unlock")}>輸入 PIN 解鎖</Button></div>}
-            {!guest && !providers.some(p => p.configured) && <div className="connection-help">{browserMode ? <><span>還沒連接 Claude。</span><Button type="button" variant="primary" onClick={() => setModal("setup")}>設定金鑰</Button></> : <span>請由「工具與設定 → 管理接力」設定免費雲端金鑰。</span>}</div>}
-            {paused && <JobRecovery presentation={presentation} busy={busy || stopBusy} checkpointDetail={pausedDraftDetail} onRetry={() => act(state.retryTask)} onResume={() => act(state.resumeTask)}/>}
-            <textarea
-              aria-label="給 AI 的指令"
-              value={command}
-              disabled={cloud && !state.ready}
-              maxLength={6000}
-              rows={2}
-              onChange={(e) => setCommand(e.target.value)}
-              placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : "輸入訊息，例如：幫我找近一個月台海的切角…（Enter 送出，Shift+Enter 換行）"}
-              onInput={(e) => { const el = e.currentTarget; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 220) + "px"; }}
-              onKeyDown={(e) => {
-                if (
-                  e.key === "Enter" &&
-                  !e.shiftKey && !e.nativeEvent.isComposing &&
-                  command.trim() &&
-                  !busy &&
-                  !task
-                ) {
-                  e.preventDefault();
-                  run("discuss", command);
-                }
-              }}
-            />
-            <div>
-              <button
-                type="button"
-                disabled={!canEdit || busy}
-                onClick={() => run("research", command)}
-              >
-                <Search size={12} />
-                找主題
-              </button>
-              <span>{task ? "AI 處理中，進度見上方" : busy ? "正在送出" : "Enter 送出 · Shift+Enter 換行"}</span>
-              <button
-                className="send-button"
-                type="submit"
-                aria-label="送出指令"
-                disabled={!canEdit || busy || !command.trim()}
-              >
-                <Send size={14} />
-              </button>
+      </aside>
+      <div className="dk-main">
+        <header className="dk-bar">
+          <div className="dk-title"><h1>{stageInfo[stage][0]}</h1><p>{stageInfo[stage][1]}</p></div>
+          <fieldset className="dk-scope" disabled={!canEdit || busy} aria-label="本篇研究範圍">
+            <div className="dk-seg" role="group" aria-label="選擇專欄">
+              {["兩岸論壇", "國際瞭望"].map(c => <button key={c} type="button" aria-pressed={d.column === c} title={c === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"} onClick={() => d.column !== c && patch({ column: c })}>{c}</button>)}
             </div>
-          </form>
-          {layout.panelSeparator("chat")}
-        </section>
-        {layout.separator(0)}
-        <section
-          className="panel outline-panel"
-          aria-label="論證大綱工作區"
-          style={layout.panelStyle("outline")}
-          {...panelFocus("outline")}
-        >
-          <PanelTitle icon={Layers3} kicker="步驟 2 · 選題與大綱" title="主題與大綱" onReset={() => layout.resetPanel("outline")}>
-            <span className="count-pill">{planDoc.outline.length}/8</span>
-
-          </PanelTitle>
-          <div className="outline-content scroll-area" tabIndex={0}>
-            <CandidateTopics research={research} selectedIndex={chosenIndex} disabled={!canEdit || busy || !connected} onChoose={chooseTopic}/>
-            {!research?.topics?.length && (
-              <p className="stream-empty">
-                在左側按「找主題」，預設提供五個方向。
-              </p>
-            )}
-            {(d.topic || d.outline.length || d.body.trim()) ? <InlinePlan doc={d} preview={planPreview ? planDoc : null} previewLabel={repairPreview ? "待修復規劃 · 尚未核准；已保存的大綱與原稿保留。" : undefined} disabled={!canEdit} canRewrite={canReplan} onChange={patch} onRewrite={rewritePlan} onConfirmTopic={approveTopic} selected={flow.selected}/> : <div className="planning-welcome"><Layers3 size={26}/><b>先找題，再一起規劃</b><p>選用候選題後，保留選定事件，AI 會一起設計正式題目、文章方向、四個小標與八段規劃，供你修改與核准。</p><div><span>選題</span><ChevronRight size={12}/><span>微調</span><ChevronRight size={12}/><span>確認</span></div></div>}
+            <select aria-label="研究期間" value={w.days} onChange={e => pw({ days: Number(e.target.value) })}>{[7,14,30,90,180,365].map(n => <option key={n} value={n}>近 {n} 天</option>)}</select>
+          </fieldset>
+          <div className="dk-status" data-state={task && presentation.active ? "busy" : paused || !connected ? "warn" : "idle"} role="status">
+            <i/>
+            <button type="button" title="查看任務狀態" onClick={() => setModal("task-status")}>{!connected && !task ? "尚未連上 Claude" : statusText}</button>
+            {task && <time>{presentation.elapsedSeconds ?? 0} 秒</time>}
+            {task && !currentJob && activeDelivery?.status === "failed" && <button type="button" className="dk-btn" onClick={() => act(state.retryDelivery)}>重試</button>}
+            {task && <button type="button" className="dk-stop" title={stopBusy ? "正在停止任務" : presentation.active ? "停止本次任務" : "結束此任務"} aria-label="停止本次任務" disabled={stopBusy || !presentation.canStop} onClick={stopTask}><Square size={11} fill="currentColor"/></button>}
           </div>
-          <footer className="panel-foot plan-next-action">
-            <span className={flow.planned ? "approved" : ""}>{repairPreview ? "待修復規劃 · 尚未核准" : planPreview ? "大綱預覽 · 尚未核准" : flow.planned ? "作者已核准大綱" : d.outline.length === 8 ? "待你修改並核准" : "四個小標題 · 八段"}</span>
-            {task ? null
-              : flow.planned ? <button className="start-draft-button" disabled={!connected || !canEdit || busy} onClick={startDraft}>{d.body ? "重新撰寫全文" : "開始撰寫全文"} <Sparkles size={12}/></button>
-              : d.outline.length === 8 ? <button disabled={!canEdit || busy} onClick={approveOutline}><Check size={12}/>核准大綱</button>
-              : <button disabled={!canReplan} onClick={() => rewritePlan("請規劃四個小標題，各兩段；逐段列出內容、依據與方向，由系統比對命題及來源。")}>產生大綱 <Sparkles size={12}/></button>}
-          </footer>
-          {layout.panelSeparator("outline")}
-        </section>
-        {layout.separator(1)}
-        <section
-          className="panel editor-panel"
-          aria-label="撰寫全文工作區"
-          style={layout.panelStyle("editor")}
-          {...panelFocus("editor")}
-        >
-          <PanelTitle icon={PenLine} kicker="步驟 3–4 · 全文與潤飾" title="撰寫全文" onReset={() => layout.resetPanel("editor")}>
-            <span className="word-count">
-              {countWords(preview?.body ?? d.body)} 字 ·{" "}
-              {paragraphs(preview?.body ?? d.body).length} 段
-            </span>
-            <IconButton
-              icon={History}
-              label="正文版本"
-              onClick={() => setModal("history")}
-            />
-
-          </PanelTitle>
-          {task && ["draft", "compose", "revise"].includes(task.action) && presentation.active && <WritingProgress action={task.action} sections={groupsCompleted} stage={statusText}/>}
-          <A4Editor
-            editPlanFields={false}
-            doc={d}
-            preview={preview ? {...preview, sectionHeadings:preview.sectionHeadings ?? d.sectionHeadings} : null}
-            disabled={!canEdit}
-            onChange={patch}
-            onSelection={setSelection}
-          />
-          {selection && (
-            <form
-              className="selection-bar"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (revisionText.trim()) submitSelection();
-              }}
-            >
-              <div>
-                <b>已圈選 {countWords(selection.text)} 字</b>
-                <span>{selection.text.slice(0, 65)}</span>
-                <IconButton
-                  type="button"
-                  icon={X}
-                  label="取消圈選"
-                  onClick={() => setSelection(null)}
-                />
+          <div className="dk-bar-actions">
+            <button type="button" className="dk-btn" onClick={() => setModal("evidence")} title="查看這篇文章用到的全部來源"><BookOpen size={14}/><span>來源 {sources.length}</span></button>
+            {previousDraft && <button type="button" className="dk-btn" disabled={!canEdit || busy} title="復原上一稿" onClick={() => act(async () => { await state.flush(); state.selectDoc(previousDraft); setPreviousDraft(null); setNotice("已復原上一稿。"); })}><Undo2 size={14}/><span>復原上一稿</span></button>}
+            {cloud && identity && <button type="button" className="dk-btn" title={guest ? quotaDetail : "私人稿庫"} onClick={() => openSessionPanel("identity")}>{anonymous ? `訪客 · ${quotaLabel}` : identity.role === "owner" ? "私人稿庫" : identity.displayName || "我的帳號"}</button>}
+            {cloud && identity && <button type="button" className="dk-btn" disabled={busy || !state.ready} onClick={logout}>登出</button>}
+          </div>
+        </header>
+        {(state.saveState === "blocked" || state.conflict) && (
+          <div className="dk-alert" role="alert">
+            <span>{state.conflict ? "稿件有較新版本，未儲存修改已保留。" : state.storageError || notice}</span>
+            {state.saveState === "blocked" && <>
+              <button onClick={() => backup(true)}>下載副本</button>
+              <button onClick={() => setConfirm({ title: "載入最新版本", message: "請先下載未儲存副本，再載入最新版本。", onConfirm: () => state.reload() })}>載入最新</button>
+            </>}
+          </div>
+        )}
+        {notice && state.saveState !== "blocked" && !state.conflict && <div className="dk-alert info" role="status"><span>{notice}</span><button type="button" aria-label="關閉訊息" onClick={() => setNotice("")}>知道了</button></div>}
+        <div className="dk-tabbar" role="group" aria-label="切換稿台與 AI 編輯">
+          <button type="button" aria-pressed={mobileView === "stage"} onClick={() => setMobileView("stage")}>{stageInfo[stage][0]}</button>
+          <button type="button" aria-pressed={mobileView === "copilot"} onClick={() => setMobileView("copilot")}>AI 編輯{task ? "・處理中" : ""}</button>
+        </div>
+        <div className="dk-body" data-copilot={copilotOpen ? "open" : "closed"} data-mobile={mobileView}>
+          <main className="dk-stage" aria-label={`${stageInfo[stage][0]}工作區`}>
+            {stage === 0 && <div className="dk-view" key="s0">
+              {research?.topics?.length ? <>
+                {research.recommendation && chosenIndex < 0 && <div className="dk-reco"><Sparkles size={16}/><span><b>AI 建議選第 {research.recommendation.index + 1} 題　</b>{research.recommendation.reason}</span></div>}
+                <div className="dk-topics dk-scroll" aria-label="候選主題" style={{ "--n": Math.min(5, research.topics.length) }}>
+                  {research.topics.map((topic, index) => (
+                    <button key={index} type="button" className="dk-topic" data-chosen={chosenIndex === index} disabled={!canEdit || busy || !connected} onClick={() => chooseTopic(index)}>
+                      <header><i>{String(index + 1).padStart(2, "0")}</i>{research.recommendation?.index === index && <span className="dk-chip accent">AI 推薦</span>}{chosenIndex === index && <span className="dk-chip ok"><Check size={11}/>已選定</span>}</header>
+                      <h3>{topic.title}</h3>
+                      <p className="angle">{topic.angle}</p>
+                      {topic.event && <p>{topic.event}</p>}
+                      <footer><span>{topic.eventDate || ""}</span><b>{chosenIndex === index ? "重新規劃這一題" : "選這題並規劃大綱"}<ArrowRight size={14}/></b></footer>
+                    </button>
+                  ))}
+                </div>
+                <footer className="dk-foot">
+                  <span className="grow">{chosenIndex >= 0 ? "已選定主題；想換題直接點另一張卡片，原本的稿件會另外保存。" : "點一張卡片就會選定主題，AI 立刻接著規劃題目與大綱。"}</span>
+                  <button type="button" className="dk-btn" disabled={!canEdit || busy} onClick={() => run("research", command)} title="依右側輸入框的方向重新找五個主題；沒填就用預設範圍"><RefreshCw size={14}/>重新找五個主題</button>
+                  {hasPlanArea && <button type="button" className="dk-btn primary" onClick={() => setStage(1)}>前往大綱<ArrowRight size={15}/></button>}
+                </footer>
+              </> : stageBusy === 0 ? <>
+                <div className="dk-waiting"><Loader2 size={15} className="spin"/>AI 正在查近 {w.days} 天的新聞並整理五個候選主題，通常需要 1～2 分鐘；右側可以看到它正在做什麼。</div>
+                <div className="dk-topics">{[0,1,2,3,4].map(i => <div key={i} className="dk-skel"/>)}</div>
+              </> : <div className="dk-hero">
+                <h2>今天想評論<mark>什麼</mark>？</h2>
+                <p>《青年日報》〈{d.column}〉・近 {w.days} 天。寫下方向，或直接按按鈕讓 AI 從近期新聞找題。</p>
+                <form className="dk-ask" onSubmit={e => { e.preventDefault(); if (canEdit && !busy) run("research", command); }}>
+                  <input aria-label="想寫的方向" value={command} maxLength={6000} disabled={cloud && !state.ready} onChange={e => setCommand(e.target.value)} placeholder={d.column === "兩岸論壇" ? "例如：共軍近期在臺海周邊的軍演（可留白）" : "例如：美日同盟的最新調整（可留白）"}/>
+                  <button type="submit" className="dk-btn primary" disabled={!canEdit || busy}><Search size={16}/>找 5 個候選主題</button>
+                </form>
+                <div className="dk-ideas">
+                  {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "國防與全民韌性"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => setCommand(t)}>{t}</button>)}
+                </div>
+                <ol className="dk-flowline">{[["選一個主題", "AI 查新聞給五個候選"], ["核准大綱", "題目與八段一頁改完"], ["AI 撰寫全文", "寫完自動潤飾去 AI 腔"], ["檢查後交付", "系統把關，下載 Word"]].map(([t, s], i) => <li key={t}><i>{i + 1}</i><b>{t}</b><small>{s}</small></li>)}</ol>
+                {!guest && browserMode && keyLocked && <button type="button" className="dk-btn" onClick={() => setGate("unlock")}><Lock size={14}/>金鑰已上鎖，輸入 PIN 解鎖</button>}
+                {!guest && browserMode && !providers.some(p => p.configured) && <button type="button" className="dk-btn" onClick={() => setModal("setup")}><KeyRound size={14}/>還沒連接 Claude，先設定金鑰</button>}
+              </div>}
+            </div>}
+            {stage === 1 && <div className="dk-view" key="s1">
+              {!hasPlanArea ? <div className="dk-empty"><Layers3 size={30}/><b>還沒有選定主題</b><p>先到「選題」選一個候選主題，AI 會接著規劃正式題目、文章方向、四個小標與八段安排。</p><button type="button" className="dk-btn primary" onClick={() => setStage(0)}>前往選題</button></div> : <>
+                <div className="dk-plan">
+                  <div className="dk-plan-row head">
+                    <label className="dk-f"><span>正式題目{planDoc.title?.trim() ? <em className={"dk-chip " + (titleCheck.passed ? "ok" : "warn")} title={titleCheck.issues.map(i => i.message).join(" ")}>{d.column === "兩岸論壇" ? `${titleCheck.structure.left}＋${titleCheck.structure.right} 字` : `${countWords(planDoc.title)} 字`}{titleCheck.passed ? "・合規" : "・待修正"}</em> : <em className="dk-chip">{stageBusy === 1 ? "AI 設計中" : "待填"}</em>}</span>
+                      <input className="title" maxLength={500} disabled={planReadonly} value={planDoc.title || ""} placeholder={d.column === "兩岸論壇" ? "兩句各 6 或 7 字、須含「中」，以空格分隔" : "由 AI 與文章方向、四小標一起設計"} onChange={e => setPlan({ title: e.target.value })}/></label>
+                    <label className="dk-f"><span>文章方向（核心判斷）</span>
+                      <textarea maxLength={4000} disabled={planReadonly} value={planDoc.thesis || ""} placeholder="文章想說明什麼？證據允許判斷到哪裡？" onChange={e => setPlan({ thesis: e.target.value })}/></label>
+                  </div>
+                  <div className="dk-plan-row brief">
+                    <label className="dk-f"><span>事件</span><textarea maxLength={4000} disabled={planReadonly} value={planDoc.topic || ""} placeholder="誰在何時做了什麼？" onChange={e => setPlan({ topic: e.target.value })}/></label>
+                    <label className="dk-f"><span>事件日期</span><input type="date" disabled={planReadonly} value={planDoc.eventDate || ""} onChange={e => setPlan({ eventDate: e.target.value })}/></label>
+                    <label className="dk-f"><span>分析問題</span><textarea maxLength={4000} disabled={planReadonly} value={planDoc.conflict || ""} placeholder="事件背後要釐清什麼？" onChange={e => setPlan({ conflict: e.target.value })}/></label>
+                    <label className="dk-f"><span>設計概念</span><textarea maxLength={4000} disabled={planReadonly} value={planDoc.concepts || ""} placeholder="題目、小標與八段如何共同推進文章？" onChange={e => setPlan({ concepts: e.target.value })}/></label>
+                  </div>
+                  <div className="dk-board" aria-label="四大段八小段">
+                    {["事件定性與核心問題", "能力、機制與作用對象", "話術驗證與我國安全", "國際後果與收束"].map((hint, g) => (
+                      <article className="dk-col" key={g}>
+                        <div className="dk-col-head"><i>{g + 1}</i><input aria-label={`第 ${g + 1} 組小標題`} maxLength={500} disabled={planReadonly} placeholder={`小標題 ${g + 1}`} value={(planDoc.sectionHeadings || [])[g] || ""} onChange={e => setHeading(g, e.target.value)}/><small>{hint}</small></div>
+                        {[0, 1].map(o => { const index = g * 2 + o; return (
+                          <label className="dk-para" key={index}><span>第 {index + 1} 段</span>
+                            <textarea aria-label={`第 ${index + 1} 段規劃`} maxLength={5000} disabled={planReadonly} placeholder={stageBusy === 1 ? "AI 規劃中…" : "本段要寫的內容與依據，以及如何推進文章。"} value={(planDoc.outline || [])[index]?.note || ""} onChange={e => setOutlineNote(index, e.target.value)}/></label>
+                        ); })}
+                      </article>
+                    ))}
+                  </div>
+                </div>
+                <footer className="dk-foot">
+                  <span className="grow">
+                    {planPreview ? <span className="dk-chip accent"><Loader2 size={11} className="spin"/>{repairPreview ? "待修復規劃・尚未核准" : "AI 規劃預覽中"}</span>
+                      : flow.planned ? <span className="dk-chip ok"><Check size={11}/>大綱已核准</span>
+                      : <span className={"dk-chip " + (planFilled === 8 ? "ok" : "warn")}>{planFilled}/8 段已規劃</span>}
+                    {!planPreview && canEdit && !flow.selected && !!d.topic.trim() && <><span className="dk-chip warn">事件或分析問題已修改</span><button type="button" className="dk-btn" onClick={approveTopic}><Check size={14}/>確認修改後的事件</button></>}
+                    {stageBusy === 1 && !planPreview && <span>AI 正在設計題目與八段安排…</span>}
+                  </span>
+                  {!task && d.outline.length === 8 && <button type="button" className="dk-btn quiet" disabled={!canReplan} onClick={() => rewritePlan("請依目前題目、來源與文章方向，重新提出四個小標題、各兩段，共八段的寫作規劃；每段交代新增資訊、推進方式與依據。由系統比對命題及原文來源，完成後交由作者修改並核准。")}><RotateCcw size={14}/>請 AI 重新規劃</button>}
+                  {task ? null
+                    : flow.planned ? <button type="button" className="dk-btn primary" disabled={!connected || !canEdit || busy} onClick={startDraft}><Sparkles size={15}/>{hasBody ? "重新撰寫全文" : "開始撰寫全文"}</button>
+                    : d.outline.length === 8 ? <button type="button" className="dk-btn primary" disabled={!canEdit || busy} onClick={approveAndDraft}><Check size={15}/>核准大綱並開始撰寫</button>
+                    : <button type="button" className="dk-btn primary" disabled={!canReplan} onClick={() => rewritePlan("請規劃四個小標題，各兩段；逐段列出內容、依據與方向，由系統比對命題及來源。")}><Sparkles size={15}/>請 AI 產生大綱</button>}
+                  {!task && hasBody && <button type="button" className="dk-btn" onClick={() => setStage(2)}>看全文<ArrowRight size={14}/></button>}
+                </footer>
+              </>}
+            </div>}
+            {stage === 2 && <div className="dk-view" key="s2">
+              {!hasBody && !preview && !writing ? <div className="dk-empty"><PenLine size={30}/><b>還沒有全文</b><p>{flow.planned ? "大綱已核准，按下面的按鈕，AI 會分四大段撰寫，寫完自動用作者筆法潤飾並做初步檢核。" : "先在「大綱」核准題目與八段安排，AI 才會開始撰寫。"}</p>{flow.planned ? <button type="button" className="dk-btn primary" disabled={!connected || !canEdit || busy} onClick={startDraft}><Sparkles size={15}/>開始撰寫全文</button> : <button type="button" className="dk-btn primary" onClick={() => setStage(1)}>前往大綱</button>}</div> : <>
+                {writing && presentation.active && <WritingProgress action={task.action} sections={groupsCompleted} stage={statusText}/>}
+                <div className="dk-editor">
+                  <A4Editor editPlanFields={false} doc={d} preview={preview ? { ...preview, sectionHeadings: preview.sectionHeadings ?? d.sectionHeadings } : null} disabled={!canEdit} onChange={patch} onSelection={setSelection}/>
+                  {selection && (
+                    <form className="selection-bar" onSubmit={e => { e.preventDefault(); if (revisionText.trim()) submitSelection(); }}>
+                      <div><b>已圈選 {countWords(selection.text)} 字</b><span>{selection.text.slice(0, 65)}</span><IconButton type="button" icon={X} label="取消圈選" onClick={() => setSelection(null)}/></div>
+                      <label>
+                        <input aria-label="圈選修訂要求" placeholder="例如：縮短這段，保留原有論點" maxLength={6000} value={revisionText} onChange={e => setRevisionText(e.target.value)}/>
+                        <button disabled={!connected || !canEdit || busy || !revisionText.trim()}>修訂選取 <Sparkles size={13}/></button>
+                      </label>
+                    </form>
+                  )}
+                </div>
+                <footer className="dk-foot">
+                  <span className="grow">
+                    <span className={"dk-chip " + (!words ? "" : wordsOk ? "ok" : "warn")} title={`目標 ${d.minWords}–${d.maxWords} 字`}>{words} 字</span>
+                    <span className={"dk-chip " + (!paraCount ? "" : paraCount === 8 ? "ok" : "warn")}>{paraCount} 段</span>
+                    {hasBody && !task && (lint.length ? <span className="dk-lint">{lint.slice(0, 3).map(i => <span key={i.label} className={"dk-chip " + (i.hard ? "bad" : "warn")} title={`出現：${i.sample}`}>{i.label}{i.count > 1 ? ` ×${i.count}` : ""}</span>)}{lint.length > 3 && <span className="dk-chip warn">另 {lint.length - 3} 項</span>}<button type="button" className="dk-btn" disabled={!connected || !canEdit || busy} onClick={fixLint} title="請 AI 只清除這些用語，其餘內容不動"><Wand2 size={14}/>一鍵清除</button></span> : <span className="dk-chip ok"><Check size={11}/>未檢出 AI 用語</span>)}
+                    {preview ? <span>已收到部分草稿，等待完整回填</span> : task ? <span>AI 處理期間暫停編輯</span> : !selection && hasBody ? <span>可直接改字；圈選文字可交給 AI 修</span> : null}
+                  </span>
+                  <button type="button" className="dk-btn" disabled={!hasBody || !!task} onClick={() => setModal("polish")}><Sparkles size={14}/>潤飾修改</button>
+                  <button type="button" className="dk-btn primary" disabled={!hasBody || !!task} onClick={goDeliver}><PackageCheck size={16}/>完成，前往交付</button>
+                </footer>
+              </>}
+            </div>}
+            {stage === 3 && <div className="dk-view" key="s3">
+              <div className="dk-deliver dk-scroll">
+                <section className="dk-card">
+                  <h3><ListChecks size={19}/>交付前檢查</h3>
+                  <p>品質把關由系統負責；紅色項目必須處理，橘色項目建議處理。</p>
+                  <ul className="dk-checks">
+                    <li data-s={flow.planned ? "ok" : "bad"}>{checkIcon(flow.planned ? "ok" : "bad")}<div><b>大綱已由你核准</b>{!flow.planned && <small>題目或大綱改過後需要重新核准。</small>}</div>{!flow.planned && <button type="button" className="dk-btn" onClick={() => setStage(1)}>前往大綱</button>}</li>
+                    <li data-s={report.blocking.length ? "bad" : "ok"}>{checkIcon(report.blocking.length ? "bad" : "ok")}<div><b>版面規格：{words} 字・{paraCount} 段</b><small>{report.blocking.length ? report.blocking.slice(0, 4).map(i => i.message).join(" ") + (report.blocking.length > 4 ? ` 另有 ${report.blocking.length - 4} 項。` : "") : `題目、字數（${d.minWords}–${d.maxWords}）、段數與小標都符合〈${d.column}〉規格。`}</small></div>{!!report.blocking.length && <button type="button" className="dk-btn" onClick={() => setStage(2)}>回全文修改</button>}</li>
+                    <li data-s={hardLint.length ? "bad" : lint.length ? "warn" : "ok"}>{checkIcon(hardLint.length ? "bad" : lint.length ? "warn" : "ok")}<div><b>AI 用語掃描</b><small>{lint.length ? lintSummary(lint) : "正文沒有罐頭導引詞、冒號、雙破折號、八股警鐘句與翻譯腔。"}</small></div>{!!lint.length && <button type="button" className="dk-btn" disabled={!connected || !canEdit || busy} onClick={fixLint}><Wand2 size={14}/>一鍵清除</button>}</li>
+                    <li data-s={sources.length >= 2 ? "ok" : "warn"}>{checkIcon(sources.length >= 2 ? "ok" : "warn")}<div><b>來源 {sources.length} 筆</b><small>可點開逐筆查看標題、發布機構與原文摘錄。</small></div><button type="button" className="dk-btn" onClick={() => setModal("evidence")}>查看來源</button></li>
+                    <li data-s={qualityState}>{checkIcon(qualityState)}<div><b>逐句來源查核與九維評分{flow.quality.current ? `：${flow.quality.total} 分（門檻 ${flow.quality.threshold}）` : ""}</b><small>{qualityState === "run" ? "系統正在逐段核對命題、來源與事件日期，約需 2～4 分鐘。" : qualityState === "warn" ? (flow.planned ? "尚未查核，或正文改過需要重新查核。" : "大綱核准後才能查核。") : qualityState === "ok" ? "全部通過。" : "有未通過項目，請看報告並交給 AI 修訂。"}</small></div>
+                      {qualityState === "warn" ? <button type="button" className="dk-btn" disabled={!qualityReady || busy} onClick={runQuality}><ShieldCheck size={14}/>開始查核</button> : qualityState !== "run" ? <button type="button" className="dk-btn" onClick={() => setModal("quality")}>看查核報告</button> : null}</li>
+                    <li data-s={flow.accepted ? "ok" : "warn"}>{checkIcon(flow.accepted ? "ok" : "warn")}<div><b>作者確認最終稿</b><small>{flow.accepted ? "你已確認目前稿件；之後再修改會使這次確認失效。" : flow.reviewed ? "以上都通過了，請讀過全文後確認。" : "以上項目通過後才能確認。"}</small></div>
+                      {!flow.accepted && <button type="button" className="dk-btn primary" disabled={!flow.reviewed || !canEdit} onClick={() => setConfirm({ title: "確認最終稿", message: "我已閱讀全文並核對關鍵來源，接受目前稿件。後續修改會使這次確認失效。", onConfirm: () => pw({ finalAccepted: articleSignature(d) }) })}><Check size={15}/>確認最終稿</button>}</li>
+                  </ul>
+                </section>
+                <section className="dk-card">
+                  <h3><FileDown size={19}/>下載</h3>
+                  <p>{d.title || "未命名稿件"}・{d.column}</p>
+                  <div className="dk-meter"><strong>{words}</strong><span>字／{paraCount} 段・目標 {d.minWords}–{d.maxWords} 字</span></div>
+                  {!cloud && !browserMode && <Field label="儲存資料夾" hint="輸入既有資料夾路徑；~/Desktop 是桌面。可從 Finder 複製路徑。同名檔案會另存新檔。"><input aria-label="儲存資料夾" value={exportDir} onChange={e => setExportDir(e.target.value)} placeholder="~/Desktop"/></Field>}
+                  <div className="dk-out">
+                    <button type="button" className="dk-btn primary" disabled={!flow.accepted || exportOff} onClick={() => exportLocal("word", "submission")}><FileDown size={18}/><span>投稿用 Word<small>{flow.accepted ? "已確認最終稿，可以下載投稿。" : "左側檢查全部通過並確認最終稿後開放。"}</small></span></button>
+                    <button type="button" className="dk-btn" disabled={!hasBody || !d.title.trim() || exportOff} onClick={() => exportLocal("word", "review")}><FileText size={18}/><span>審閱用 Word<small>隨時可下載，含檢查狀態，適合自己先看或給人過目。</small></span></button>
+                    <button type="button" className="dk-btn" disabled={!hasBody || !d.title.trim() || exportOff} onClick={() => exportLocal("md")}><FileText size={18}/><span>Markdown 純文字<small>隨時可下載，方便貼到其他地方。</small></span></button>
+                  </div>
+                  <button type="button" className="dk-btn quiet" onClick={() => setStage(2)}><PenLine size={14}/>回全文繼續修改</button>
+                </section>
               </div>
-              <label>
-                <input
-                  aria-label="圈選修訂要求"
-                  placeholder="例如：縮短這段，保留原有論點"
-                  maxLength={6000}
-                  value={revisionText}
-                  onChange={(e) => setRevisionText(e.target.value)}
-                />
-                <button
-                  disabled={
-                    !connected || !canEdit || busy || !revisionText.trim()
-                  }
-                >
-                  修訂選取 <Sparkles size={13} />
-                </button>
-              </label>
-            </form>
+            </div>}
+          </main>
+          {copilotOpen ? (
+            <aside className="dk-copilot" data-open="true" aria-label="AI 編輯對話">
+              <header>
+                <h2><MessageCircle size={16}/>AI 編輯</h2>
+                <button type="button" title="更新對話" aria-label="更新對話" disabled={busy} onClick={() => act(() => state.refresh())}><RefreshCw size={15}/></button>
+                <button type="button" title="收起 AI 編輯，把空間讓給稿台" aria-label="收起 AI 編輯" onClick={() => setCopilotOpen(false)}><PanelRightClose size={16}/></button>
+              </header>
+              <div className="dk-feed" ref={feedRef} tabIndex={0} aria-label="對話紀錄" onScroll={e => { const el = e.currentTarget; followFeed.current = el.scrollHeight - el.scrollTop - el.clientHeight < 45; }}>
+                {!conversation.length && !task && <p className="dk-feed-empty">這裡是你和 AI 編輯的對話。<br/>隨時可以問它、請它換切角、改題目或改某一段；它正在做什麼也會顯示在這裡。</p>}
+                {conversation.map(e => (
+                  <article key={e.id} className={"dk-msg " + (e.kind === "queued" ? "user" : e.kind === "progress" ? "work" : "ai")}>
+                    <div><b>{e.kind === "queued" ? "你" : e.kind === "progress" ? taskNames[e.stage] : e.kind === "cancelled" ? "已取消" : "AI 編輯"}</b><time>{clock(e.at)}</time></div>
+                    <p>{conversationSummary(e.summary)}</p>
+                  </article>
+                ))}
+                {task && browserMode && presentation.active && <LiveActivity stage={statusText} detail={latest ? conversationSummary(latest.summary) : ""}/>}
+                {task && !(browserMode && presentation.active) && (
+                  <div className="dk-working" role="status"><Activity size={14}/><div><b>{statusText}</b><p>{presentation.detail}</p><small>已經過 {presentation.elapsedSeconds ?? 0} 秒 · {presentation.active ? (latest ? `上次回報 ${lastReportAge} 秒前` : "尚未回報進度") : currentJob?.status === "cancelled" ? "已停止" : ["paused", "failed"].includes(currentJob?.status) ? "已暫停" : "本次執行已結束"}</small></div></div>
+                )}
+                {delivery && !events.some(e => e.taskId === delivery.taskId) && delivery.status === "sending" && <article className="dk-msg user"><div><b>你 · 傳送中</b></div><p>{delivery.text}</p></article>}
+                {state.clarification && <article className="dk-msg ai"><div><b>需要你補充</b></div><p>{state.clarification.summary}</p>{state.clarification.questions.map((q, i) => <p key={i}>{q}</p>)}</article>}
+              </div>
+              <form className="dk-compose" onSubmit={e => { e.preventDefault(); if (command.trim()) run("discuss", command); }}>
+                {!guest && browserMode && keyLocked && <div className="connection-help"><span>Claude 金鑰已上鎖。</span><Button type="button" variant="primary" onClick={() => setGate("unlock")}>輸入 PIN 解鎖</Button></div>}
+                {!guest && !providers.some(p => p.configured) && <div className="connection-help">{browserMode ? <><span>還沒連接 Claude。</span><Button type="button" variant="primary" onClick={() => setModal("setup")}>設定金鑰</Button></> : <span>請由「工具與設定 → 管理接力」設定免費雲端金鑰。</span>}</div>}
+                {paused && <JobRecovery presentation={presentation} busy={busy || stopBusy} checkpointDetail={pausedDraftDetail} onRetry={() => act(state.retryTask)} onResume={() => act(state.resumeTask)}/>}
+                <div className="dk-compose-box">
+                  <textarea aria-label="給 AI 的指令" value={command} disabled={cloud && !state.ready} maxLength={6000} rows={2}
+                    placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : ["想換方向？告訴 AI，例如：改找海警與灰色地帶的切角", "想調整大綱？例如：第二大段改談成本與限制", "想改全文？例如：第三段數據太多，改寫對我國的影響", "還想調整什麼？直接告訴 AI"][stage]}
+                    onChange={e => setCommand(e.target.value)}
+                    onInput={e => { const el = e.currentTarget; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 180) + "px"; }}
+                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && command.trim() && !busy && !task) { e.preventDefault(); run("discuss", command); } }}/>
+                  <button className="dk-send" type="submit" aria-label="送出" title="送出（Enter）" disabled={!canEdit || busy || !command.trim()}><Send size={15}/></button>
+                </div>
+                <small>{task ? "AI 處理中；完成後才能送出下一則。" : busy ? "正在送出…" : "Enter 送出・Shift＋Enter 換行"}</small>
+              </form>
+            </aside>
+          ) : (
+            <aside className="dk-copilot" data-open="false" aria-label="AI 編輯（已收起）">
+              <button type="button" title="展開 AI 編輯" onClick={() => setCopilotOpen(true)}><PanelRightOpen size={17}/>AI 編輯{task ? "・處理中" : ""}</button>
+            </aside>
           )}
-          <footer className="editor-footer">
-            <span>
-              {preview
-                ? "已收到部分草稿，等待完整回填"
-                : selection
-                  ? "僅修改圈選範圍"
-                  : task
-                    ? "協作期間暫停編輯"
-                    : d.body && !flow.planned
-                      ? "待審草稿 · 可圈選修訂或手動編輯"
-                      : "直接編輯文字 · 圈選交給 AI 修訂"}
-            </span>
-            <button className="polish-button" disabled={!d.body?.trim()} onClick={() => setModal("polish")}>
-              <Sparkles size={14} />
-              潤飾修改
-            </button>
-          </footer>
-          {layout.panelSeparator("editor")}
-        </section>
-      </main>
+        </div>
+      </div>
       {confirm && (
         <Confirm
           {...confirm}
@@ -1213,61 +1148,12 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         <Dialog title="文章品質與交付檢查" wide onClose={() => setModal("")}>
           <QualityReviewPanel doc={d} result={w.quality?.result} quality={flow.quality} report={report}
             disabled={!connected || !canEdit || busy || !flow.planned || !d.body}
-            onReview={() => act(async () => {
-              await state.flush();
-              const current = state.getCurrentDoc();
-              if (!workflowStatus(current).drafted) {
-                patch({ collaboration: { ...(current.collaboration || emptyWorkflow()), draftFor: planSignature(current) } }, current.id);
-                await state.flush();
-              }
-              await state.runTask("quality", "請檢核目前全文，逐段核對命題、原文來源、事件日期與分析方向，列出配分依據及修訂建議。");
-            })}
+            onReview={runQuality}
             onRevise={feedback => act(async () => {
               await state.runTask("revise", feedback);
               setActivePanel("editor");
               setModal("");
             })}/>
-        </Dialog>
-      )}
-      {modal === "export" && (
-        <Dialog title="匯出與定稿" onClose={() => setModal("")}>
-          {!cloud && !browserMode && <Field label="儲存資料夾" hint="輸入既有資料夾路徑；~/Desktop 是桌面。可從 Finder 複製路徑。同名檔案會另存新檔。"><input aria-label="儲存資料夾" value={exportDir} onChange={e => setExportDir(e.target.value)} placeholder="~/Desktop"/></Field>}
-          {cloud && <p>文件由瀏覽器下載或選擇儲存位置；先同步目前稿件，再產生匯出文件。</p>}
-          <h3>{d.title}</h3>
-          <p>
-            {d.column} · {countWords(d.body)} 字 · {paragraphs(d.body).length}{" "}
-            段
-          </p>
-          <div className="dialog-actions">
-            <Button icon={FileDown} disabled={busy || (!cloud && !browserMode && !exportDir.trim())} onClick={() => exportLocal("md")}>儲存 MD</Button>
-            <Button icon={FileDown} disabled={busy || (!cloud && !browserMode && !exportDir.trim())} onClick={() => exportLocal("word","review")}>儲存審閱 Word</Button>
-            <Button
-              disabled={!flow.reviewed || flow.accepted || !canEdit}
-              onClick={() =>
-                setConfirm({
-                  title: "確認最終稿",
-                  message:
-                    "我已閱讀全文並核對關鍵來源，接受目前稿件。後續修改會使這次確認失效。",
-                  onConfirm: () => pw({ finalAccepted: articleSignature(d) }),
-                })
-              }
-            >
-              {flow.accepted ? "已確認最終稿" : "確認最終稿"}
-            </Button>
-            <Button
-              variant="primary"
-              icon={FileDown}
-              disabled={!flow.accepted || busy || (!cloud && !browserMode && !exportDir.trim())}
-              onClick={() => exportLocal("word","submission")}
-            >
-              儲存投稿 Word
-            </Button>
-          </div>
-          {!flow.reviewed && (
-            <Notice>
-              審閱版可隨時匯出。投稿版需完成大綱核准、品質審閱與作者確認。
-            </Notice>
-          )}
         </Dialog>
       )}
       {modal === "providers" && <Dialog title={guest ? "免費模型狀態" : "API 接力管理"} wide onClose={() => { if (!providerOperation.current) { resetProviderDraft(); setModal(""); } }}>

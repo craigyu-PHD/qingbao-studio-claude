@@ -16,6 +16,8 @@ export const FONTS = [
   ["ming", "明體", '"PMingLiU", "Songti TC", "Noto Serif TC", serif'],
   ["hei", "黑體", '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'],
 ];
+// 版面密度：緊湊（預設，一頁放最多）、標準、寬鬆。
+export const DENSITIES = [["compact", "緊湊"], ["cozy", "標準"], ["roomy", "寬鬆"]];
 export const ACCENTS = [
   ["indigo", "靛藍", "#3b5bfd", "#8b5cf6"],
   ["ocean", "海洋", "#0284c7", "#06b6d4"],
@@ -36,20 +38,24 @@ export function useAppearance() {
   const [accent, setAccent] = useState(() => stored("qingbao-accent-v1", "indigo", ACCENTS.map(a => a[0])));
   const [surface, setSurface] = useState(() => stored("qingbao-surface-v1", "plain", ["plain", "paper", "mist", "ink"]));
   const [font, setFont] = useState(() => stored("qingbao-font-v1", "kai", FONTS.map(f => f[0])));
+  const [density, setDensity] = useState(() => stored("qingbao-density-v1", "compact", DENSITIES.map(x => x[0])));
   useEffect(() => {
-    try { localStorage.setItem("qingbao-accent-v1", accent); localStorage.setItem("qingbao-surface-v1", surface); localStorage.setItem("qingbao-font-v1", font); } catch {}
-    Object.assign(document.documentElement.dataset, { accent, surface, font });
-  }, [accent, surface, font]);
-  return { accent, setAccent, surface, setSurface, font, setFont };
+    try { localStorage.setItem("qingbao-accent-v1", accent); localStorage.setItem("qingbao-surface-v1", surface); localStorage.setItem("qingbao-font-v1", font); localStorage.setItem("qingbao-density-v1", density); } catch {}
+    Object.assign(document.documentElement.dataset, { accent, surface, font, density });
+  }, [accent, surface, font, density]);
+  return { accent, setAccent, surface, setSurface, font, setFont, density, setDensity };
 }
 
-export default function AppearanceMenu({ theme, setTheme, accent, setAccent, surface, setSurface, font = "kai", setFont, fontScale = 1, setFontScale }) {
+export default function AppearanceMenu({ theme, setTheme, accent, setAccent, surface, setSurface, font = "kai", setFont, density = "compact", setDensity, fontScale = 1, setFontScale }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState(null);
   const box = useRef(null), pop = useRef(null);
   useEffect(() => {
     if (!open) return;
-    const place = () => { const r = box.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 8, right: Math.max(8, innerWidth - r.right) }); };
+    const place = () => { const r = box.current?.getBoundingClientRect(); if (!r) return;
+      // 按鈕在左下角（步驟軌）時往右上展開；在下半部時往上展開；其餘照舊往下。
+      const low = r.top > innerHeight / 2, left = r.left < innerWidth / 2;
+      setPos(low && left && innerWidth > 820 ? { left: r.right + 10, bottom: 10 } : low ? { right: Math.max(8, innerWidth - r.right), bottom: innerHeight - r.top + 8 } : { top: r.bottom + 8, right: Math.max(8, innerWidth - r.right) }); };
     place(); addEventListener("resize", place);
     const away = e => { if (!box.current?.contains(e.target) && !pop.current?.contains(e.target)) setOpen(false); };
     const esc = e => { if (e.key === "Escape") setOpen(false); };
@@ -61,7 +67,7 @@ export default function AppearanceMenu({ theme, setTheme, accent, setAccent, sur
     <button type="button" className="appearance-trigger" aria-haspopup="dialog" aria-expanded={open} title="字型、字級與配色" onClick={() => setOpen(v => !v)}>
       <Palette size={16}/><i style={{ background: `linear-gradient(135deg, ${current[2]}, ${current[3]})` }}/>
     </button>
-    {open && pos && createPortal(<div ref={pop} className="appearance-pop" role="dialog" aria-label="配色與底色" style={{ top: pos.top, right: pos.right }}>
+    {open && pos && createPortal(<div ref={pop} className="appearance-pop" role="dialog" aria-label="配色與底色" style={pos}>
       {setFont && <><b>字型</b>
       <div className="font-row font-family-row">
         {FONTS.map(([id, label, stack]) => <button key={id} type="button" aria-pressed={font === id} style={{ fontFamily: stack }} onClick={() => setFont(id)}>{label}</button>)}
@@ -71,6 +77,10 @@ export default function AppearanceMenu({ theme, setTheme, accent, setAccent, sur
         <button type="button" aria-label="縮小字級" disabled={fontScale <= 0.7} onClick={() => setFontScale(n => Math.max(0.7, Math.round((n - 0.1) * 10) / 10))}>A−</button>
         <button type="button" aria-label="還原字級" onClick={() => setFontScale(1)}>{Math.round(fontScale * 100)}%</button>
         <button type="button" aria-label="放大字級" disabled={fontScale >= 2} onClick={() => setFontScale(n => Math.min(2, Math.round((n + 0.1) * 10) / 10))}>A＋</button>
+      </div></>}
+      {setDensity && <><b>版面密度</b>
+      <div className="font-row density-row">
+        {DENSITIES.map(([id, label]) => <button key={id} type="button" aria-pressed={density === id} onClick={() => setDensity(id)}>{label}</button>)}
       </div></>}
       <b>底色</b>
       <div className="surface-grid">
