@@ -50,7 +50,7 @@ import {
   ListChecks,
   ArrowRight,
 } from "lucide-react";
-import AppearanceMenu, { useAppearance } from "./components/AppearanceMenu.jsx";
+import AppearanceMenu, { useAppearance, FONTS } from "./components/AppearanceMenu.jsx";
 import {
   defaultResearchRequest,
   conversationSummary,
@@ -1192,7 +1192,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       {browserMode && gate === "loading" && <div className="gate-backdrop" aria-hidden="true"/>}
       {browserMode && (gate === "unlock" || gate === "set") && <EntryGate mode={gate} onReset={resetDevice} onPass={saved => { applyProviderConfig(saved); setModal(""); setNotice(gate === "set" ? "已設定進站 PIN；之後每次進入都需輸入。" : ""); }}/>}
       {modal === "archive" && <ArchivePanel doc={d} autosave={archive} onClose={() => setModal("")}/>}
-      {(modal === "setup" || modal === "models") && <KeySetupWizard mode={modal === "models" ? "models" : "full"} current={providerSnapshot.current} onDone={saved => { applyProviderConfig(saved); }} onClose={() => setModal("")}/>}
+      {(modal === "setup" || modal === "models") && <KeySetupWizard mode={modal === "models" ? "models" : "full"} current={providerSnapshot.current} onDone={saved => { applyProviderConfig(saved); }} onClose={() => setModal("")} onReplaceKey={modal === "models" ? () => setModal("setup") : undefined}/>}
       {modal === "unlock" && <Dialog title="輸入 PIN 碼解鎖金鑰" onClose={() => setModal("")}>
         <form onSubmit={submitUnlock}>
           <Field label="PIN 碼" hint="Claude API 金鑰以 PIN 加密保存在此瀏覽器。"><input type="password" autoComplete="current-password" aria-label="解鎖 PIN 碼" autoFocus value={unlockPin} onChange={e => setUnlockPin(e.target.value)} disabled={unlocking}/></Field>
@@ -1205,7 +1205,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       {modal === "settings" && (
         <Dialog title="工具與設定" onClose={() => setModal("")}>
           {guest && <div className="setting-row"><div><b>{anonymous ? "訪客" : "帳號"} · {quotaLabel}</b><p>{quotaDetail}</p></div></div>}
-          <ProviderSettingsEntry readonly={guest} onOpen={() => openSessionPanel("providers")}/>
+          {browserMode
+            ? <div className="setting-row"><div><b>模型、強度與連線測試</b><p>選擇主力與備援模型、調整思考強度，並直接測試能不能連上 Claude。</p></div><Button icon={Settings2} onClick={() => setModal(!providerSnapshot.current?.keySealed ? "setup" : keyLocked ? "unlock" : "models")}>開啟設定</Button></div>
+            : <ProviderSettingsEntry readonly={guest} onOpen={() => openSessionPanel("providers")}/>}
           <div className="setting-row">
             <div>
               <b>動態效果</b>
@@ -1227,15 +1229,21 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           <div className="setting-row">
             <div>
               <b>統一字級 · {Math.round(fontScale * 100)}%</b>
-              <p>
-                右上 A− / A＋調整對話、大綱、正文與彈出框；不改 Word 輸出字級。
-              </p>
+              <p>一起放大或縮小對話、大綱、正文與彈出視窗的字；不改 Word 輸出字級。</p>
+            </div>
+            <div className="choice-row" role="group" aria-label="統一字級">
+              <button type="button" aria-label="縮小字級" disabled={fontScale <= 0.7} onClick={() => setFontScale(n => Math.max(0.7, Math.round((n - 0.1) * 10) / 10))}>A−</button>
+              <button type="button" aria-label="還原成 100%" disabled={fontScale === 1} onClick={() => setFontScale(1)}>還原</button>
+              <button type="button" aria-label="放大字級" disabled={fontScale >= 2} onClick={() => setFontScale(n => Math.min(2, Math.round((n + 0.1) * 10) / 10))}>A＋</button>
             </div>
           </div>
           <div className="setting-row">
             <div>
               <b>介面字型</b>
-              <p>使用目前系統繁體中文字型，正文與介面一致。</p>
+              <p>整個工作台與正文都會換成選定的字型。</p>
+            </div>
+            <div className="choice-row" role="group" aria-label="介面字型">
+              {FONTS.map(([id, label, stack]) => <button key={id} type="button" aria-pressed={appearance.font === id} style={{ fontFamily: stack }} onClick={() => appearance.setFont(id)}>{label}</button>)}
             </div>
           </div>
           <fieldset disabled={!canEdit}>

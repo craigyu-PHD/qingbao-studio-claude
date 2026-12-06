@@ -236,8 +236,8 @@ html[data-theme="dark"] .wizard-head h2, html[data-theme="dark"] .wizard-slot-he
 .wizard-slot select { font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1.5px solid var(--wz-line2); background: var(--wz-card); color: var(--wz-text); }
 .wizard-price { margin: 0; font-size: 12px; color: var(--wz-price); }
 .wizard-effort { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--wz-muted); }
-.wizard-effort button { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--wz-line2); background: var(--wz-card); font-weight: 650; color: var(--wz-text); transition: all .18s; }
-.wizard-effort button:hover { border-color: var(--wz-a); }
+.wizard-effort button { padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--wz-line2); background: var(--wz-card); font-weight: 650; color: var(--wz-text); transition: border-color .18s, background .18s; }
+.wizard-effort button:hover:not(:disabled):not(.on) { border-color: var(--wz-a); background: var(--wz-accent-bg); }
 .wizard-effort button.on { color: var(--wz-on); border-color: transparent; background: linear-gradient(135deg, var(--wz-a), var(--wz-b)); box-shadow: 0 6px 14px -8px var(--wz-a); }
 .wizard-agree { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .wizard-agree input { width: 18px; height: 18px; accent-color: var(--wz-a); }
@@ -246,7 +246,17 @@ html[data-theme="dark"] .wizard-head h2, html[data-theme="dark"] .wizard-slot-he
 .wizard-primary, .wizard-ghost { white-space: nowrap; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 11px 18px; border-radius: 12px; font-weight: 750; font-size: 15px; }
 .wizard-primary { position: relative; overflow: hidden; color: var(--wz-on); background: linear-gradient(135deg, var(--wz-a), var(--wz-b)); box-shadow: 0 12px 24px -12px var(--wz-a); transition: transform .16s cubic-bezier(.23,1,.32,1); }
 .wizard-primary::after { content: ""; position: absolute; inset: 0; transform: translateX(-120%); background: linear-gradient(100deg, transparent 30%, var(--wz-shine) 50%, transparent 70%); animation: qb-shimmer 3s ease-in-out infinite; }
-.wizard-primary:hover:not(:disabled) { transform: translateY(-1px); }
+.wizard-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.wizard-ghost { transition: background .16s, border-color .16s; border: 1.5px solid transparent; }
+.wizard-ghost:hover:not(:disabled) { background: var(--wz-accent-bg); border-color: var(--wz-a); }
+.wizard-ghost:disabled { opacity: .5; }
+.wizard-paste:hover:not(:disabled) { filter: brightness(1.15); }
+.wizard-test { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 8px; border-top: 1px dashed var(--wz-line2); }
+.wizard-test .wizard-ghost { padding: 8px 14px; font-size: 14.5px; }
+.wizard-test-result { flex: 1 1 200px; min-width: 0; margin: 0; font-size: 14px; line-height: 1.5; color: var(--wz-muted); }
+.wizard-test-result span { display: block; font-size: 13px; }
+.wizard-test-result[data-state="ok"] b { color: var(--wz-ok); }
+.wizard-test-result[data-state="bad"] b { color: var(--wz-err); }
 .wizard-primary:active:not(:disabled) { transform: scale(.97); }
 .wizard-primary:disabled { opacity: .45; }
 .wizard-ghost { color: var(--wz-text); background: var(--wz-soft); }
@@ -818,7 +828,7 @@ html .studio.v9.workbench-continuous .qb-tools > .export-icon:hover:not(:disable
 html .studio.v9.workbench-continuous .qb-tools > .collapse-top { margin-left: 2px; border: 1px solid var(--border); }
 .font-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 4px; }
 .font-row button { height: 32px; border-radius: 9px; border: 1px solid var(--border); background: var(--inset); color: var(--text); font-weight: 750; font-size: 13px; cursor: pointer; }
-.font-row button:hover:not(:disabled) { border-color: var(--vermilion); color: var(--vermilion); }
+.font-row button:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--vermilion); color: var(--vermilion); }
 .font-row button:disabled { opacity: .4; }
 
 /* 收合：只剩置中小把手 */

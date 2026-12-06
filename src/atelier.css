@@ -7,6 +7,8 @@
 .mascot .m-body rect { fill: var(--pet); }
 .mascot .m-hat rect, .mascot .m-eye rect, .mascot .p-tip, .mascot .k { fill: var(--ink); }
 [data-theme="dark"] .mascot .m-hat rect { fill: #f8fafc; }
+.mascot .m-hat rect.m-band { fill: #f6c453; } .mascot .m-hat rect.m-hl { fill: #475569; }
+[data-theme="dark"] .mascot .m-hat rect.m-band { fill: #e0a82e; } [data-theme="dark"] .mascot .m-hat rect.m-hl { fill: #cbd5e1; }
 .mascot .p-rub { fill: #ff8fa3; } .mascot .p-wood { fill: #ffc83d; }
 .mascot .m-shadow { fill: #0f172a; opacity: .16; }
 .mascot .m-ground { display: none; fill: currentColor; opacity: .4; }
@@ -32,7 +34,7 @@
 .mascot[data-mode="plan"] .b2 { animation-delay: .6s !important; } .mascot[data-mode="plan"] .b3 { animation-delay: 1.2s !important; }
 .mascot[data-mode="plan"] .m-reach { animation: m-reach 3s steps(1) infinite; }
 .mascot[data-mode="write"] .m-hand { animation: m-scribble 2.4s steps(1) infinite; }
-.mascot[data-mode="write"] .m-eye { transform: translate(1px, 1px); animation: none; }
+.mascot[data-mode="write"] .m-eye { transform: translate(1px, 0); animation: none; }
 .mascot[data-mode="write"] .w1 { animation: m-w1 2.4s steps(1) infinite; } .mascot[data-mode="write"] .w2 { animation: m-w2 2.4s steps(1) infinite; }
 .mascot[data-mode="write"] .w3 { animation: m-w3 2.4s steps(1) infinite; } .mascot[data-mode="write"] .w4 { animation: m-w4 2.4s steps(1) infinite; }
 .mascot[data-mode="check"] .m-scope { animation: m-bob 1s steps(1) infinite; }
@@ -48,7 +50,7 @@
 @keyframes m-scan { 0%, 24% { transform: translate(-1px, 1px); } 25%, 49% { transform: translate(0, 1px); } 50%, 74% { transform: translate(1px, 1px); } 75%, 100% { transform: translate(0, 1px); } }
 @keyframes m-drop { 0%, 9% { opacity: 0; transform: translateY(-6px); } 10%, 19% { opacity: 1; transform: translateY(-3px); } 20%, 89% { opacity: 1; transform: none; } 90%, 100% { opacity: 0; } }
 @keyframes m-reach { 0%, 19% { transform: translateY(9px); } 20%, 39% { transform: translateY(4px); } 40%, 89% { transform: translateY(-1px); } 90%, 100% { transform: translateY(9px); } }
-@keyframes m-scribble { 0%, 12% { transform: translate(0, 0); } 13%, 24% { transform: translate(1px, -1px); } 25%, 37% { transform: translate(2px, 0); } 38%, 49% { transform: translate(3px, -1px); } 50%, 62% { transform: translate(3px, 0); } 63%, 80% { transform: translate(1px, 2px); } 81%, 100% { transform: translate(2px, 2px); } }
+@keyframes m-scribble { 0%, 12% { transform: translate(-2px, 0); } 13%, 30% { transform: translate(0, 0); } 31%, 50% { transform: translate(1px, 0); } 51%, 65% { transform: translate(3px, 0); } 66%, 80% { transform: translate(-2px, 2px); } 81%, 100% { transform: translate(2px, 2px); } }
 @keyframes m-w1 { 0%, 12% { opacity: 0; } 13%, 100% { opacity: 1; } }
 @keyframes m-w2 { 0%, 30% { opacity: 0; } 31%, 100% { opacity: 1; } }
 @keyframes m-w3 { 0%, 50% { opacity: 0; } 51%, 100% { opacity: 1; } }
@@ -590,10 +592,37 @@ html .studio.desk {
 }
 
 /* ── 功能浮窗：滑鼠移到圖示或標籤上就顯示說明（取代瀏覽器預設的小字提示） ── */
-.hovertip { position: fixed; z-index: 20000; left: 0; top: 0; max-width: min(320px, calc(100vw - 16px)); padding: 9px 14px; border-radius: 11px; background: #1d1d1f; color: #fff; font: 600 15.5px/1.5 var(--font-sans, system-ui, sans-serif); letter-spacing: .01em; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .2); pointer-events: none; white-space: pre-line; animation: hovertip-in .14s ease-out both; }
+.hovertip { position: fixed; z-index: 20000; inset: auto; left: 0; top: 0; margin: 0; border: 0; overflow: visible; max-width: min(320px, calc(100vw - 16px)); padding: 9px 14px; border-radius: 11px; background: #1d1d1f; color: #fff; font: 600 15.5px/1.5 var(--font-sans, system-ui, sans-serif); letter-spacing: .01em; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, .5), 0 2px 6px rgba(0, 0, 0, .2); pointer-events: none; white-space: pre-line; animation: hovertip-in .14s ease-out both; }
 .hovertip::before { content: ""; position: absolute; width: 10px; height: 10px; background: inherit; transform: rotate(45deg); border-radius: 2px; }
 .hovertip[data-side="right"]::before { left: -4px; top: calc(var(--ay) - 5px); }
 .hovertip[data-side="bottom"]::before { top: -4px; left: calc(var(--ax) - 5px); }
 .hovertip[data-side="top"]::before { bottom: -4px; left: calc(var(--ax) - 5px); }
 @keyframes hovertip-in { from { opacity: 0; transform: scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .hovertip { animation: none; } }
+
+/* ── 設定視窗：每一列右邊都有真的可以按的控制；選項按鈕夠大、選中的看得出來 ── */
+.studio.desk .dialog .setting-row { align-items: center; gap: 16px; flex-wrap: wrap; border-bottom-color: var(--hair); }
+.studio.desk .dialog .setting-row > div:first-child { flex: 1 1 240px; min-width: 0; }
+.studio.desk .dialog .setting-row p { font-size: calc(14.5px * var(--ui-scale, 1)); color: var(--muted); line-height: 1.6; }
+.studio.desk .dialog .choice-row { flex: none; gap: 6px; }
+.studio.desk .dialog .choice-row button { min-width: 62px; min-height: 40px; padding: 6px 14px; border: 1.5px solid var(--field); border-radius: 10px; background: var(--panel); color: var(--text); font-size: calc(16px * var(--ui-scale, 1)); font-weight: 750; transition: border-color .15s, background .15s, color .15s; }
+.studio.desk .dialog .choice-row button:hover:not(:disabled):not([aria-pressed="true"]) { border-color: var(--vermilion); background: var(--accent-bg); }
+.studio.desk .dialog .choice-row button[aria-pressed="true"] { background: var(--vermilion); border-color: var(--vermilion); color: var(--on-accent, #fff); }
+.studio.desk .dialog .choice-row button:disabled { opacity: .4; }
+.studio.desk .dialog .choice-row button[aria-pressed="true"]:hover { filter: brightness(1.08); }
+.studio.desk .dialog .field-label { color: var(--text); font-size: calc(15px * var(--ui-scale, 1)); font-weight: 750; }
+
+/* ── 設定精靈與配色選單：字放大到好讀的大小 ── */
+.wizard-head h2 { font-size: 23px; }
+.wizard-head p, .wizard-check, .wizard-muted, .wizard-slot-head span, .wizard-price { font-size: 14.5px; line-height: 1.6; }
+.wizard-steps li { font-size: 14px; }
+.wizard-slot-head b { font-size: 18px; }
+.wizard-slot select { font-size: 16.5px; }
+.wizard-effort button { font-size: 15.5px; }
+.wizard-primary, .wizard-ghost { font-size: 16px; }
+.wizard-error { font-size: 14.5px; }
+.appearance-pop { width: 330px; }
+.appearance-pop > b { font-size: 14px; }
+.font-row button { height: 38px; font-size: 15px; }
+.appearance-pop .font-family-row button { font-size: 16.5px; }
+.surface-grid button, .accent-grid button { font-size: 13.5px; }

@@ -222,8 +222,9 @@ fieldset {
   width: 14px;
   height: 14px;
 }
+/* 只給「沒有自己底色」的按鈕一個移入底色；:where 讓任何有 class 底色的按鈕不被蓋成白色。 */
 .icon-btn:hover,
-button:hover:not(:disabled) {
+button:where(:hover:not(:disabled)) {
   background: var(--accent-bg);
 }
 .workflow-bar {

@@ -17,13 +17,13 @@ const descriptions = {
 export async function testProviderConnection(providers, id, { generateImpl = generate, fetchImpl = fetch, timeoutMs = MAX_TIMEOUT_MS, signal, clock = Date.now } = {}) {
   if (!Object.hasOwn(PROVIDERS, id)) throw new WorkspaceError('未知供應商。', 404);
   const spec = PROVIDERS[id], started = clock();
-  let calls = 0, httpStatus = null, configVersion = null;
+  let calls = 0, httpStatus = null, configVersion = null, model = spec.model, effort;
   const diagnostics = {};
   const completionFlags = value => {
     if (['stop','length','tool_calls','function_call','content_filter'].includes(value?.finish_reason)) diagnostics.finishReason = value.finish_reason;
     if (typeof value?.content_empty === 'boolean') diagnostics.contentEmpty = value.content_empty;
   };
-  const result = (status, statusCode = 200, description = descriptions[status]) => ({ statusCode, test: { id, model: spec.model, status, description, checkedAt: new Date(clock()).toISOString(), configVersion, httpStatus, latencyMs: Math.max(0, Math.round(clock() - started)), calls, ...(Object.keys(diagnostics).length ? {diagnostics} : {}) } });
+  const result = (status, statusCode = 200, description = descriptions[status]) => ({ statusCode, test: { id, model, status, description, checkedAt: new Date(clock()).toISOString(), configVersion, httpStatus, latencyMs: Math.max(0, Math.round(clock() - started)), calls, ...(Object.keys(diagnostics).length ? {diagnostics} : {}) } });
   if (spec.automatic === false) return result('manual', 403, '此服務不符合目前免費正式用途清單，不允許自動連線測試。');
   let settings;
   try { settings = providers.public(); } catch { return result('config', 400, '供應商設定無法讀取，未發出連線測試。'); }
@@ -33,6 +33,9 @@ export async function testProviderConnection(providers, id, { generateImpl = gen
   if (signal?.aborted) return result('cancelled');
   let credentials;
   try { credentials = providers.credentials(id); } catch { return result('config', 400, '此供應商金鑰無法讀取，未發出連線測試。'); }
+  // 瀏覽器版可換模型與強度：測試與回報都用實際設定，不用預設代號。
+  if (typeof credentials?.model === 'string' && credentials.model) model = credentials.model;
+  if (typeof credentials?.effort === 'string' && credentials.effort) effort = credentials.effort;
   if (typeof credentials?.key !== 'string' || !credentials.key || spec.requirements.accountId && !/^[a-f\d]{32}$/i.test(credentials.accountId || '')) return result('config', 400, '此供應商尚未完成金鑰或帳號設定，未發出連線測試。');
   const controller = new AbortController();
   let timedOut = false, transportFailed = false;
@@ -52,7 +55,7 @@ export async function testProviderConnection(providers, id, { generateImpl = gen
     const output = await Promise.race([Promise.resolve().then(() => {
       if (controller.signal.aborted) throw Error('probe-aborted');
       calls = 1;
-      return generateImpl(id, credentials.key, PROMPT, { search: false, signal: controller.signal, fetchImpl: probeFetch, accountId: credentials.accountId, maxOutputTokens: providerCredentialId(id) === 'openrouter' || id === 'cloudflareqwen' ? 512 : 64 });
+      return generateImpl(id, credentials.key, PROMPT, { search: false, signal: controller.signal, fetchImpl: probeFetch, accountId: credentials.accountId, ...(model !== spec.model ? { model } : {}), ...(effort ? { effort } : {}), maxOutputTokens: providerCredentialId(id) === 'openrouter' || id === 'cloudflareqwen' ? 512 : 64 });
     }), aborted]);
     httpStatus ??= 200;
     completionFlags(output.diagnostics);

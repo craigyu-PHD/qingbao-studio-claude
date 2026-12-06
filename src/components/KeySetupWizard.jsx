@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { KeyRound, ShieldCheck, Sparkles, Check, ClipboardPaste, ExternalLink, Loader2, X, ArrowRight, ArrowLeft, Gauge } from "lucide-react";
-import { listModels, saveProviders } from "../lib/host-bridge.mjs";
+import { KeyRound, ShieldCheck, Sparkles, Check, ClipboardPaste, ExternalLink, Loader2, X, ArrowRight, ArrowLeft, Gauge, Activity } from "lucide-react";
+import { listModels, saveProviders, testProviderConnection } from "../lib/host-bridge.mjs";
 
 // 每百萬 token 價格（美元，輸入／輸出），僅供選擇參考；實際以 Anthropic 帳單為準。
 const PRICES = {
@@ -21,6 +21,8 @@ const SLOTS = [
   { id: "claude", label: "主力模型", hint: "找主題、規劃大綱、撰寫全文與品質檢核都先用它。預設 Sonnet 5.5：速度快、費用低。", prefer: ["claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5-5"], effort: "medium" },
   { id: "claudesonnet", label: "備援模型", hint: "主力模型忙碌或額度受限時自動接手；也用來讀取來源原文。", prefer: ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5"], effort: "medium" },
 ];
+// 連線測試結果的白話說明。
+const TEST_LABEL = { available: "連線正常", quota: "額度或速率受限", busy: "Anthropic 服務忙碌", auth: "金鑰或模型權限無效", config: "設定待檢查", timeout: "連線逾時", transport: "連線失敗", schema: "回覆格式異常", cancelled: "測試已停止" };
 const KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,}$/;
 const price = id => PRICES[id] ? `每百萬 token：輸入 $${PRICES[id][0]}／輸出 $${PRICES[id][1]}` : "價格依 Anthropic 官網";
 
@@ -28,7 +30,7 @@ const price = id => PRICES[id] ? `每百萬 token：輸入 $${PRICES[id][0]}／�
  * 防呆設定精靈：①貼上金鑰（自動檢查）→②選模型與強度→③設定 PIN 並儲存。
  * mode="full"：首次或更換金鑰；mode="models"：金鑰已解鎖，只調整模型與強度。
  */
-export default function KeySetupWizard({ mode = "full", current, onDone, onClose, onForgetDevice }) {
+export default function KeySetupWizard({ mode = "full", current, onDone, onClose, onReplaceKey }) {
   const [step, setStep] = useState(mode === "models" ? 2 : 1);
   const [key, setKey] = useState("");
   const [checking, setChecking] = useState(false);
@@ -37,6 +39,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
   const [choice, setChoice] = useState({});
   const [pin, setPin] = useState(""), [pin2, setPin2] = useState(""), [agree, setAgree] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(""), [tests, setTests] = useState({});
   const keyInput = useRef(null);
 
   const cleanKey = key.replace(/\s+/g, "");
@@ -79,22 +82,37 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
   const pinOk = pin.length >= 6 && pin === pin2;
   const canSave = mode === "models" ? !saving : pinOk && agree && !saving;
 
+  const draft = () => ({
+    models: Object.fromEntries(SLOTS.map(s => [s.id, choice[s.id].model])),
+    effort: Object.fromEntries(SLOTS.filter(s => choice[s.id].effort).map(s => [s.id, choice[s.id].effort])),
+    enabled: { claude: true, claudesonnet: true },
+  });
+  // 畫面上的選擇是否與已儲存的設定不同。
+  const dirty = SLOTS.some(s => { const saved = current?.providers?.find(p => p.id === s.id); return !saved || saved.model !== choice[s.id]?.model || (saved.effort || "") !== (choice[s.id]?.effort || "") || saved.enabled !== true; });
   async function save() {
     setSaving(true); setError("");
     try {
-      const models = Object.fromEntries(SLOTS.map(s => [s.id, choice[s.id].model]));
-      const effort = Object.fromEntries(SLOTS.filter(s => choice[s.id].effort).map(s => [s.id, choice[s.id].effort]));
-      const enabled = { claude: true, claudesonnet: true };
       const saved = mode === "models"
-        ? await saveProviders({}, true, { models, effort, enabled })
-        : await saveProviders({ claude: cleanKey }, true, { pin, remember: false, models, effort, enabled });
+        ? await saveProviders({}, true, draft())
+        : await saveProviders({ claude: cleanKey }, true, { pin, remember: false, ...draft() });
       setStep(4);
       onDone?.(saved);
     } catch (e) { setError(e.message); }
     finally { setSaving(false); }
   }
+  /** 測試畫面上選的那個模型：有改動就先儲存，再對 Anthropic 發一次極短的實際呼叫。 */
+  async function testSlot(id) {
+    if (testing || saving) return;
+    setTesting(id); setError(""); setTests(t => ({ ...t, [id]: null }));
+    try {
+      if (dirty) onDone?.(await saveProviders({}, true, draft()));
+      const { test } = await testProviderConnection(id);
+      setTests(t => ({ ...t, [id]: test }));
+    } catch (e) { setTests(t => ({ ...t, [id]: { status: "transport", description: e.message } })); }
+    finally { setTesting(""); }
+  }
 
-  const stepNames = mode === "models" ? ["選擇模型與強度"] : ["貼上金鑰", "選擇模型與強度", "設定進站 PIN"];
+  const stepNames = mode === "models" ? ["選模型、調強度、測連線"] : ["貼上金鑰", "選擇模型與強度", "設定進站 PIN"];
   const visibleStep = mode === "models" ? 1 : Math.min(step, 3);
 
   // 以 portal 掛到 body，避免被工作台的工具列或卡片疊層蓋住（手機版尤其明顯）。
@@ -105,8 +123,8 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
         <header className="wizard-head">
           <span className="wizard-badge"><KeyRound size={18}/></span>
           <div>
-            <h2 id="wizard-title">{mode === "models" ? "模型與強度設定" : "連接你的 Claude"}</h2>
-            <p>{mode === "models" ? "選擇這把金鑰可用的模型，以及每次思考的強度。" : "只要三步，之後就能直接找主題、寫稿。"}</p>
+            <h2 id="wizard-title">{mode === "models" ? "模型、強度與連線測試" : "連接你的 Claude"}</h2>
+            <p>{mode === "models" ? "在這裡選模型、調強度，並直接測試能不能連上。" : "只要三步，之後就能直接找主題、寫稿。"}</p>
           </div>
           {onClose && step !== 4 && <button className="wizard-close" aria-label="關閉" onClick={onClose}><X size={18}/></button>}
         </header>
@@ -147,24 +165,30 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
               const levels = models.find(m => m.id === sel.model)?.efforts || [];
               return <div className="wizard-slot" key={slot.id}>
                 <div className="wizard-slot-head"><b>{slot.label}</b><span>{slot.hint}</span></div>
-                <select aria-label={`${slot.label}選擇`} value={sel.model || ""} onChange={e => { const m = models.find(x => x.id === e.target.value); const lv = m?.efforts || []; setChoice(c => ({ ...c, [slot.id]: { model: e.target.value, effort: lv.includes(c[slot.id]?.effort) ? c[slot.id].effort : lv.includes("medium") ? "medium" : lv[0] || "" } })); }}>
+                <select aria-label={`${slot.label}選擇`} value={sel.model || ""} disabled={!!testing || saving} onChange={e => { setTests(t => ({ ...t, [slot.id]: undefined })); const m = models.find(x => x.id === e.target.value); const lv = m?.efforts || []; setChoice(c => ({ ...c, [slot.id]: { model: e.target.value, effort: lv.includes(c[slot.id]?.effort) ? c[slot.id].effort : lv.includes("medium") ? "medium" : lv[0] || "" } })); }}>
                   {models.map(m => <option key={m.id} value={m.id}>{m.name}（{m.id}）</option>)}
                 </select>
                 <p className="wizard-price">{price(sel.model)}</p>
                 <div className="wizard-effort" role="radiogroup" aria-label={`${slot.label}強度`}>
                   <Gauge size={15} aria-hidden="true"/>
-                  {levels.length ? levels.map(lv => <button type="button" role="radio" aria-checked={sel.effort === lv} key={lv} className={sel.effort === lv ? "on" : ""} title={EFFORT[lv][1]} onClick={() => setChoice(c => ({ ...c, [slot.id]: { ...c[slot.id], effort: lv } }))}>{EFFORT[lv][0]}</button>) : <span className="wizard-muted">此模型不支援強度調整</span>}
+                  {levels.length ? levels.map(lv => <button type="button" role="radio" aria-checked={sel.effort === lv} key={lv} className={sel.effort === lv ? "on" : ""} title={EFFORT[lv][1]} disabled={!!testing || saving} onClick={() => { setTests(t => ({ ...t, [slot.id]: undefined })); setChoice(c => ({ ...c, [slot.id]: { ...c[slot.id], effort: lv } })); }}>{EFFORT[lv][0]}</button>) : <span className="wizard-muted">此模型不支援強度調整</span>}
                 </div>
                 {sel.effort && <p className="wizard-muted">強度「{EFFORT[sel.effort][0]}」：{EFFORT[sel.effort][1]}</p>}
+                {mode === "models" && (() => { const t = tests[slot.id]; return <div className="wizard-test">
+                  <button type="button" className="wizard-ghost" disabled={!!testing || saving} title="對 Anthropic 發一次極短的實際呼叫，確認這個模型可以用（會用到極少量額度）" onClick={() => testSlot(slot.id)}>{testing === slot.id ? <><Loader2 size={15} className="spin"/>測試中…</> : <><Activity size={15}/>測試連線</>}</button>
+                  <p className="wizard-test-result" role="status" data-state={testing === slot.id ? "run" : !t ? "idle" : t.status === "available" ? "ok" : "bad"}>
+                    {testing === slot.id ? "正在連線，最多等 20 秒…" : !t ? "尚未測試。按左邊按鈕就會實際連線一次。" : <><b>{t.status === "available" ? "✓ " : "✗ "}{TEST_LABEL[t.status] || "測試未完成"}</b>{t.model ? `　${t.model.replace(/^claude-/, "")}` : ""}{Number.isFinite(t.latencyMs) ? `・${(t.latencyMs / 1000).toFixed(1)} 秒` : ""}{t.status !== "available" && t.description ? <span>{t.description}</span> : null}</>}
+                  </p>
+                </div>; })()}
               </div>;
             })}
           </>}
           {error && <p className="wizard-error" role="alert">{error}</p>}
           <footer className="wizard-actions">
-            {mode === "full" ? <button type="button" className="wizard-ghost" onClick={() => setStep(1)}><ArrowLeft size={16}/>上一步</button> : <span/>}
+            {mode === "full" ? <button type="button" className="wizard-ghost" onClick={() => setStep(1)}><ArrowLeft size={16}/>上一步</button> : onReplaceKey ? <button type="button" className="wizard-ghost" disabled={!!testing || saving} onClick={onReplaceKey}><KeyRound size={15}/>更換金鑰或 PIN</button> : <span/>}
             {mode === "full"
               ? <button type="button" className="wizard-primary" disabled={!models.length} onClick={() => setStep(3)}>下一步<ArrowRight size={16}/></button>
-              : <button type="button" className="wizard-primary" disabled={!models.length || !canSave} onClick={save}>{saving ? <><Loader2 size={16} className="spin"/>儲存中…</> : <>儲存設定<Check size={16}/></>}</button>}
+              : <button type="button" className="wizard-primary" disabled={!models.length || !canSave || !!testing} onClick={save}>{saving ? <><Loader2 size={16} className="spin"/>儲存中…</> : <>儲存設定<Check size={16}/></>}</button>}
           </footer>
         </section>}
 

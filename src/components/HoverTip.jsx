@@ -47,6 +47,8 @@ export default function HoverTip() {
   useLayoutEffect(() => {
     const b = box.current;
     if (!b || !tip) return;
+    // 進入瀏覽器的最上層，才不會被以 showModal 開啟的視窗蓋住。
+    try { if (!b.matches(":popover-open")) b.showPopover(); } catch {}
     const r = tip.rect, w = b.offsetWidth, h = b.offsetHeight, vw = innerWidth, vh = innerHeight, gap = 10;
     const side = r.left < 90 && r.width < 90 ? "right" : r.bottom + gap + h > vh - 8 ? "top" : "bottom";
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -56,5 +58,5 @@ export default function HoverTip() {
     b.style.setProperty("--ax", clamp(r.left + r.width / 2 - x, 14, w - 14) + "px");
     b.style.setProperty("--ay", clamp(r.top + r.height / 2 - y, 12, h - 12) + "px");
   }, [tip]);
-  return tip ? <div ref={box} className="hovertip" role="tooltip">{tip.text}</div> : null;
+  return tip ? <div ref={box} className="hovertip" role="tooltip" popover="manual">{tip.text}</div> : null;
 }

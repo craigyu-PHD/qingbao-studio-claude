@@ -3,8 +3,8 @@ import React from "react";
 const R = (x, y, w, h, c) => <rect key={`${x}-${y}-${w}-${h}-${c || ""}`} x={x} y={y} width={w} height={h} className={c}/>;
 
 /** 小青：Claude 那隻像素小生物的造型（寬方身體、兩條直眼睛、左右小手、四隻短腳），
- *  戴一頂歪歪的貝雷帽、拿鉛筆，變成作家。身體顏色跟著配色選單的強調色走。
- *  每個狀態各畫一組手和道具，手一定連著身體、筆尖一定碰到紙。
+ *  戴一頂有帽帶的紳士帽、拿鉛筆，變成作家。身體顏色跟著配色選單的強調色走。
+ *  每個狀態各畫一組手和道具，手一定連著身體、不蓋到眼睛，筆尖一定碰到紙。
  *  mode：idle 待命、walk 走路、read 看報找題、plan 排大綱、write 寫稿、check 查核、cheer 完成。 */
 export default function Mascot({ mode = "idle", size = 120, className = "", label }) {
   return <svg className={"mascot " + className} data-mode={mode} width={size} height={Math.round(size * 34 / 48)} viewBox="0 0 48 34" shapeRendering="crispEdges" role="img" aria-label={label || "小青"}>
@@ -19,7 +19,7 @@ export default function Mascot({ mode = "idle", size = 120, className = "", labe
         <g className="m-ra">{R(33, 16, 4, 4)}</g>
       </g>
       <g className="m-eye">{R(14, 13, 2, 4)}{R(28, 13, 2, 4)}</g>
-      <g className="m-hat">{R(18, 5, 2, 2)}{R(15, 7, 9, 1)}{R(13, 8, 13, 1)}{R(11, 9, 16, 1)}{R(9, 10, 6, 1)}</g>
+      <g className="m-hat">{R(15, 2, 5, 1)}{R(22, 2, 5, 1)}{R(14, 3, 14, 1)}{R(13, 4, 16, 3)}{R(13, 8, 16, 1)}{R(7, 9, 30, 1)}{R(13, 7, 16, 1, "m-band")}{R(15, 4, 3, 1, "m-hl")}</g>
       {/* 待命、走路：右手握著直立的鉛筆 */}
       <g className="m-pen m-o m-o-idle m-o-walk">{R(37, 9, 2, 2, "p-rub")}{R(37, 11, 2, 8, "p-wood")}{R(37, 19, 2, 2, "p-tip")}</g>
       {/* 完成：雙手舉高，鉛筆舉過頭 */}
@@ -38,10 +38,10 @@ export default function Mascot({ mode = "idle", size = 120, className = "", labe
       {/* 寫稿：坐在書桌後面，右手握筆，筆尖落在稿紙上 */}
       <g className="m-o m-o-write">
         {R(3, 22, 44, 7, "desk")}{R(3, 22, 44, 1, "desk-top")}{R(5, 29, 3, 3, "desk-leg")}{R(42, 29, 3, 3, "desk-leg")}
-        {R(32, 23, 13, 5, "w")}{R(34, 24, 3, 1, "l w1")}{R(34, 24, 5, 1, "l w2")}{R(34, 24, 8, 1, "l w3")}{R(34, 26, 5, 1, "l w4")}
+        {R(32, 23, 13, 5, "w")}{R(35, 24, 2, 1, "l w1")}{R(35, 24, 3, 1, "l w2")}{R(35, 24, 5, 1, "l w3")}{R(35, 26, 4, 1, "l w4")}
         <g className="m-hand">
-          {R(37, 22, 1, 2, "p-tip")}{R(38, 20, 2, 2, "p-wood")}{R(39, 18, 2, 2, "p-wood")}{R(40, 16, 2, 2, "p-wood")}{R(41, 14, 2, 2, "p-wood")}{R(42, 12, 2, 2, "p-rub")}
-          <g className="m-body">{R(30, 17, 10, 4)}</g>
+          {R(37, 23, 1, 2, "p-tip")}{R(38, 21, 2, 2, "p-wood")}{R(39, 19, 2, 2, "p-wood")}{R(40, 17, 2, 2, "p-wood")}{R(41, 15, 2, 2, "p-wood")}{R(42, 13, 2, 2, "p-rub")}
+          <g className="m-body">{R(31, 19, 9, 4)}</g>
         </g>
       </g>
       {/* 查核：右手握著放大鏡的握把 */}
