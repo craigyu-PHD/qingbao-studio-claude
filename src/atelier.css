@@ -3,71 +3,58 @@
    一次只做一件事：稿台佔滿畫面，對話收進「問小青」；等待時由小青演給你看牠在做什麼。 */
 
 /* ---------- 小青（像素風吉祥物；身體顏色跟著強調色） ---------- */
-.mascot { --pet: var(--vermilion, #2f5cf5); --ink: #0f172a; overflow: hidden; flex: none; display: block; image-rendering: pixelated; }
+.mascot { --pet: var(--vermilion, #d97757); --ink: #0f172a; overflow: hidden; flex: none; display: block; }
 .mascot .m-body rect { fill: var(--pet); }
-.mascot .m-shade, .mascot .m-shade rect { fill: color-mix(in srgb, var(--pet) 68%, #000); }
-.mascot .m-belly { fill: color-mix(in srgb, var(--pet) 45%, #fff); }
-.mascot .m-hat rect, .mascot .m-eye rect, .mascot .m-mouth, .mascot .p-tip, .mascot .k { fill: var(--ink); }
+.mascot .m-hat rect, .mascot .m-eye rect, .mascot .p-tip, .mascot .k { fill: var(--ink); }
 [data-theme="dark"] .mascot .m-hat rect { fill: #f8fafc; }
-.mascot .m-cheek rect, .mascot .p-rub { fill: #ff8fa3; }
-.mascot .p-wood { fill: #ffc83d; }
+.mascot .p-rub { fill: #ff8fa3; } .mascot .p-wood { fill: #ffc83d; }
 .mascot .m-shadow { fill: #0f172a; opacity: .16; }
 .mascot .m-ground { display: none; fill: currentColor; opacity: .4; }
-.mascot .m-prop { display: none; }
-.mascot .w { fill: #fff; } .mascot .l { fill: #94a3b8; } .mascot .g { fill: #dbeafe; } .mascot .t { fill: #0f9960; }
-.mascot .b1 { fill: #60a5fa; stroke: var(--ink); stroke-width: .5; } .mascot .b2 { fill: #ffc83d; stroke: var(--ink); stroke-width: .5; } .mascot .b3 { fill: #ff8fa3; stroke: var(--ink); stroke-width: .5; }
+.mascot .w { fill: #fff; } .mascot .l { fill: #94a3b8; } .mascot .fold { fill: #e2e8f0; } .mascot .g { fill: #dbeafe; } .mascot .t { fill: #0f9960; }
+.mascot .desk { fill: #b9824f; } .mascot .desk-top { fill: #d9a46c; } .mascot .desk-leg { fill: #8a5a33; }
+.mascot .b1 { fill: #60a5fa; } .mascot .b2 { fill: #ffc83d; } .mascot .b3 { fill: #ff8fa3; }
 .mascot .m-stars rect { fill: #ffc83d; }
+.mascot .m-o { display: none; }
+.mascot[data-mode="idle"] .m-o-idle, .mascot[data-mode="walk"] .m-o-walk, .mascot[data-mode="read"] .m-o-read, .mascot[data-mode="plan"] .m-o-plan,
+.mascot[data-mode="write"] .m-o-write, .mascot[data-mode="check"] .m-o-check, .mascot[data-mode="cheer"] .m-o-cheer { display: block; }
+.mascot:is([data-mode="read"], [data-mode="plan"], [data-mode="write"], [data-mode="check"], [data-mode="cheer"]) .m-ra { display: none; }
+.mascot:is([data-mode="read"], [data-mode="cheer"]) .m-la { display: none; }
 
 .mascot .m-eye { animation: m-blink 4s steps(1) infinite; }
-.mascot[data-mode="idle"] .m-dino { animation: m-bob 1.2s steps(2) infinite; }
-.mascot[data-mode="idle"] .m-pen { animation: m-wiggle 3s steps(1) infinite; }
-
-.mascot[data-mode="walk"] .m-ground { display: block; animation: m-scroll 1.4s steps(14) infinite; }
-.mascot[data-mode="walk"] .m-dino { animation: m-bob .36s steps(2) infinite; }
-.mascot[data-mode="walk"] .m-leg-b { animation: m-step .36s steps(2) infinite; }
-.mascot[data-mode="walk"] .m-leg-f { animation: m-step .36s steps(2) infinite reverse; }
-
-.mascot[data-mode="read"] .m-paper { display: block; animation: m-bob 1.6s steps(2) infinite; }
-.mascot[data-mode="read"] .m-pen, .mascot[data-mode="plan"] .m-pen, .mascot[data-mode="check"] .m-pen { display: none; }
-.mascot[data-mode="read"] .m-eye { animation: m-scan 1.8s steps(3) infinite; }
-.mascot[data-mode="read"] .m-dino { animation: m-bob 1.6s steps(2) infinite; }
-
-.mascot[data-mode="plan"] .m-blocks { display: block; }
-.mascot[data-mode="plan"] .m-blocks rect { animation: m-drop 2.7s steps(6) infinite both; }
-.mascot[data-mode="plan"] .b2 { animation-delay: .45s !important; } .mascot[data-mode="plan"] .b3 { animation-delay: .9s !important; }
-.mascot[data-mode="plan"] .m-arm { animation: m-lift .9s steps(2) infinite; }
-.mascot[data-mode="plan"] .m-dino { animation: m-bob .9s steps(2) infinite; }
-
-.mascot[data-mode="write"] .m-pad { display: block; }
-.mascot[data-mode="write"] .m-arm { animation: m-scribble .5s steps(1) infinite; }
+.mascot[data-mode="idle"] .m-all { animation: m-bob 1.4s steps(1) infinite; }
+.mascot[data-mode="walk"] .m-ground { display: block; animation: m-scroll 1.6s steps(16) infinite; }
+.mascot[data-mode="walk"] .m-all { animation: m-bob .4s steps(1) infinite; }
+.mascot[data-mode="walk"] .m-leg-a { animation: m-step .4s steps(1) infinite; }
+.mascot[data-mode="walk"] .m-leg-b { animation: m-step .4s steps(1) -.2s infinite; }
+.mascot[data-mode="read"] .m-eye { animation: m-scan 2.4s steps(1) infinite; }
+.mascot[data-mode="read"] .m-all { animation: m-bob 2s steps(1) infinite; }
+.mascot[data-mode="plan"] .m-o-plan > rect { animation: m-drop 3s steps(1) infinite both; }
+.mascot[data-mode="plan"] .b2 { animation-delay: .6s !important; } .mascot[data-mode="plan"] .b3 { animation-delay: 1.2s !important; }
+.mascot[data-mode="plan"] .m-reach { animation: m-reach 3s steps(1) infinite; }
+.mascot[data-mode="write"] .m-hand { animation: m-scribble 2.4s steps(1) infinite; }
 .mascot[data-mode="write"] .m-eye { transform: translate(1px, 1px); animation: none; }
-.mascot[data-mode="write"] .l1 { animation: m-line 3s steps(1) infinite; }
-.mascot[data-mode="write"] .l2 { animation: m-line 3s steps(1) -2s infinite; }
-.mascot[data-mode="write"] .l3 { animation: m-line 3s steps(1) -1s infinite; }
+.mascot[data-mode="write"] .w1 { animation: m-w1 2.4s steps(1) infinite; } .mascot[data-mode="write"] .w2 { animation: m-w2 2.4s steps(1) infinite; }
+.mascot[data-mode="write"] .w3 { animation: m-w3 2.4s steps(1) infinite; } .mascot[data-mode="write"] .w4 { animation: m-w4 2.4s steps(1) infinite; }
+.mascot[data-mode="check"] .m-scope { animation: m-bob 1s steps(1) infinite; }
+.mascot[data-mode="check"] .t { animation: m-w3 2.4s steps(1) infinite; }
+.mascot[data-mode="check"] .m-eye { transform: translate(1px, -1px); animation: none; }
+.mascot[data-mode="cheer"] .m-all { animation: m-jump .5s steps(1) infinite; }
+.mascot[data-mode="cheer"] .m-stars { animation: m-twinkle .5s steps(1) infinite; }
 
-.mascot[data-mode="check"] .m-lens { display: block; animation: m-orbit 2.4s steps(4) infinite; }
-.mascot[data-mode="check"] .t { animation: m-line 2.4s steps(1) infinite; }
-.mascot[data-mode="check"] .m-eye { transform: translate(1px, 0); animation: none; }
-.mascot[data-mode="check"] .m-dino { animation: m-bob 1.2s steps(2) infinite; }
-
-.mascot[data-mode="cheer"] .m-stars { display: block; animation: m-twinkle .5s steps(2) infinite; }
-.mascot[data-mode="cheer"] .m-dino { animation: m-jump .5s steps(2) infinite; }
-.mascot[data-mode="cheer"] .m-arm { transform: translateY(-3px); }
-
-@keyframes m-blink { 0%, 92% { transform: none; opacity: 1; } 93%, 100% { opacity: 0; } }
-@keyframes m-bob { 0% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
-@keyframes m-wiggle { 0%, 80% { transform: none; } 85% { transform: translateY(-1px); } 90% { transform: none; } 95% { transform: translateY(-1px); } }
-@keyframes m-scroll { to { transform: translateX(-30px); } }
-@keyframes m-step { 0% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
-@keyframes m-scan { 0% { transform: translate(0, 1px); } 33% { transform: translate(1px, 1px); } 66% { transform: translate(1px, 0); } }
-@keyframes m-drop { 0% { transform: translateY(-8px); opacity: 0; } 17%, 83% { transform: none; opacity: 1; } 100% { opacity: 0; } }
-@keyframes m-lift { 0% { transform: none; } 50% { transform: translateY(-2px); } }
-@keyframes m-scribble { 0% { transform: translate(1px, 2px); } 25% { transform: translate(2px, 2px); } 50% { transform: translate(1px, 3px); } 75% { transform: translate(2px, 3px); } }
-@keyframes m-line { 0%, 33% { opacity: 0; } 34%, 100% { opacity: 1; } }
-@keyframes m-wag { 0% { transform: none; } 50% { transform: translateY(-1px); } }
-@keyframes m-orbit { 0% { transform: translate(0, 0); } 25% { transform: translate(-1px, 2px); } 50% { transform: translate(1px, 3px); } 75% { transform: translate(2px, 1px); } }
-@keyframes m-twinkle { 0% { opacity: 1; } 50% { opacity: .2; } }
-@keyframes m-jump { 0% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes m-blink { 0%, 93% { opacity: 1; } 94%, 100% { opacity: 0; } }
+@keyframes m-bob { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-1px); } }
+@keyframes m-scroll { to { transform: translateX(-48px); } }
+@keyframes m-step { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-2px); } }
+@keyframes m-scan { 0%, 24% { transform: translate(-1px, 1px); } 25%, 49% { transform: translate(0, 1px); } 50%, 74% { transform: translate(1px, 1px); } 75%, 100% { transform: translate(0, 1px); } }
+@keyframes m-drop { 0%, 9% { opacity: 0; transform: translateY(-6px); } 10%, 19% { opacity: 1; transform: translateY(-3px); } 20%, 89% { opacity: 1; transform: none; } 90%, 100% { opacity: 0; } }
+@keyframes m-reach { 0%, 19% { transform: translateY(9px); } 20%, 39% { transform: translateY(4px); } 40%, 89% { transform: translateY(-1px); } 90%, 100% { transform: translateY(9px); } }
+@keyframes m-scribble { 0%, 12% { transform: translate(0, 0); } 13%, 24% { transform: translate(1px, -1px); } 25%, 37% { transform: translate(2px, 0); } 38%, 49% { transform: translate(3px, -1px); } 50%, 62% { transform: translate(3px, 0); } 63%, 80% { transform: translate(1px, 2px); } 81%, 100% { transform: translate(2px, 2px); } }
+@keyframes m-w1 { 0%, 12% { opacity: 0; } 13%, 100% { opacity: 1; } }
+@keyframes m-w2 { 0%, 30% { opacity: 0; } 31%, 100% { opacity: 1; } }
+@keyframes m-w3 { 0%, 50% { opacity: 0; } 51%, 100% { opacity: 1; } }
+@keyframes m-w4 { 0%, 80% { opacity: 0; } 81%, 100% { opacity: 1; } }
+@keyframes m-twinkle { 0%, 49% { opacity: 1; } 50%, 100% { opacity: .15; } }
+@keyframes m-jump { 0%, 49% { transform: translateY(0); } 50%, 100% { transform: translateY(-2px); } }
 
 .brand-mark { display: block; flex: none; }
 .brand-mark .bm-bg { fill: var(--vermilion, #2f5cf5); }
