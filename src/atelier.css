@@ -581,3 +581,23 @@ html .studio.desk {
     & .dk-step span { font-size: 15px; }
   }
 }
+
+/* 按鈕與欄位裡的字再放大一級 */
+html .studio.desk {
+  & .dk-btn { font-size: var(--fs); padding: 0 16px; }
+  & .dk-btn.primary { font-size: calc(18.5px * var(--ui-scale, 1)); padding: 0 22px; }
+  & .dk-chip { font-size: calc(14.5px * var(--ui-scale, 1)); }
+  & .dk-seg button, & .dk-scope select, & .dk-status, & .dk-askbtn, & .dk-redo, & .dk-ideas button, & .dk-topic > b { font-size: var(--fs); }
+  & .dk-f input, & .dk-f textarea, & .dk-col input, & .dk-col textarea, & .dk-para textarea, & .dk-compose-box textarea { font-size: calc(18px * var(--ui-scale, 1)); line-height: 1.6; }
+  & .dk-ask input { font-size: calc(20px * var(--ui-scale, 1)); }
+  & .dk-out .dk-btn > span { font-size: var(--fs); }
+  & .dk-tabbar button { font-size: var(--fs); height: 42px; }
+  & .dialog :is(button, .btn, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) { font-size: var(--fs); }
+  & .dialog :is(button, .btn):not(.icon-button):not([aria-label="關閉"]) { min-height: 40px; }
+}
+@media (max-width: 1400px) {
+  html .studio.desk {
+    & .dk-f input, & .dk-f textarea, & .dk-col input, & .dk-col textarea, & .dk-para textarea { font-size: calc(17px * var(--ui-scale, 1)); }
+    & .dk-btn.primary { font-size: calc(17.5px * var(--ui-scale, 1)); }
+  }
+}
