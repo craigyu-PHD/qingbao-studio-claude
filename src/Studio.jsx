@@ -821,12 +821,14 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 {research.recommendation && chosenIndex < 0 && <div className="dk-reco"><Mascot mode="idle" size={46}/><span><b>小青建議選第 {research.recommendation.index + 1} 題　</b>{research.recommendation.reason}</span></div>}
                 <div className="dk-topics dk-scroll" data-few={research.topics.length < 3} aria-label="候選主題" style={{ "--n": Math.min(5, research.topics.length) }}>
                   {research.topics.map((topic, index) => (
-                    <button key={index} type="button" className="dk-topic" data-chosen={chosenIndex === index} disabled={!canEdit || busy || !connected} onClick={() => chooseTopic(index)}>
-                      <header><i>{String(index + 1).padStart(2, "0")}</i>{research.recommendation?.index === index && <span className="dk-chip accent">首選</span>}{chosenIndex === index && <span className="dk-chip ok"><Check size={11}/>已選定</span>}</header>
-                      <h3>{topic.title}</h3>
-                      <p className="angle">{topic.angle}</p>
-                      {topic.event && <p>{topic.event}</p>}
-                      <footer><span>{topic.eventDate || ""}</span><b>{chosenIndex === index ? "重新規劃這一題" : "選這題並規劃大綱"}<ArrowRight size={14}/></b></footer>
+                    <button key={index} type="button" className="dk-topic" data-chosen={chosenIndex === index} data-pick={research.recommendation?.index === index} disabled={!canEdit || busy || !connected} onClick={() => chooseTopic(index)}>
+                      <i>{index + 1}</i>
+                      <div>
+                        <h3>{topic.title}{research.recommendation?.index === index && <span className="dk-chip accent">小青首選</span>}{chosenIndex === index && <span className="dk-chip ok"><Check size={12}/>已選定</span>}</h3>
+                        <p className="angle">{topic.angle}</p>
+                        {topic.event && <p>{topic.eventDate ? `${topic.eventDate}　` : ""}{topic.event}</p>}
+                      </div>
+                      <b>{chosenIndex === index ? "重新規劃" : "選這題"}<ArrowRight size={16}/></b>
                     </button>
                   ))}
                 </div>
@@ -839,8 +841,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               </> : stageBusy === 0 ? <>
                 <WorkScene mode="read" title={`正在翻近 ${w.days} 天的新聞`} hint="小青會查新聞、比對來源，整理出五個候選主題。通常需要 1～2 分鐘，可以先去倒杯水。" fallback={presentation.detail} elapsed={presentation.elapsedSeconds ?? 0} canStop={presentation.canStop} stopBusy={stopBusy} onStop={stopTask}/>
               </> : <div className="dk-hero">
-                <Mascot mode="idle" size={132} className="dk-hero-pet"/>
-                <h2>今天想評論<mark>什麼</mark>？</h2>
+                <div className="dk-hero-main">
+                                <h2>今天想評論<mark>什麼</mark>？</h2>
                 <p>《青年日報》〈{d.column}〉・近 {w.days} 天。寫下方向，或留白直接找題。</p>
                 <form className="dk-ask" onSubmit={e => { e.preventDefault(); if (canEdit && !busy) run("research", command); }}>
                   <input aria-label="想寫的方向" value={command} maxLength={6000} disabled={cloud && !state.ready} onChange={e => setCommand(e.target.value)} placeholder={d.column === "兩岸論壇" ? "例如：共軍近期在臺海周邊的軍演（可留白）" : "例如：美日同盟的最新調整（可留白）"}/>
@@ -849,9 +851,13 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <div className="dk-ideas">
                   {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "國防與全民韌性"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => setCommand(t)}>{t}</button>)}
                 </div>
-                <ol className="dk-flowline">{[["選一個主題", "查新聞給五個候選"], ["核准大綱", "題目與八段一頁改完"], ["撰寫全文", "寫完自動潤飾去 AI 腔"], ["檢查後交付", "系統把關，下載 Word"]].map(([t, s], i) => <li key={t}><i>{i + 1}</i><b>{t}</b><small>{s}</small></li>)}</ol>
+                {library.documents.some(x => x.id !== d.id && (x.title || x.body.trim())) && <div className="dk-recent"><h4>接著寫之前的稿件</h4>
+                  {library.documents.filter(x => x.id !== d.id && (x.title || x.body.trim())).slice(0, 4).map(x => <button type="button" key={x.id} disabled={!canEdit || busy} onClick={() => act(async () => { await state.flush(); state.selectDoc(x.id); await state.flush(); setPreviousDraft(null); })}><b>{x.title || "未命名稿件"}</b><span>〈{x.column}〉・{countWords(x.body)} 字</span><ArrowRight size={15}/></button>)}
+                </div>}
                 {!guest && browserMode && keyLocked && <button type="button" className="dk-btn" onClick={() => setGate("unlock")}><Lock size={14}/>金鑰已上鎖，輸入 PIN 解鎖</button>}
                 {!guest && browserMode && !providers.some(p => p.configured) && <button type="button" className="dk-btn" onClick={() => setModal("setup")}><KeyRound size={14}/>還沒連接 Claude，先設定金鑰</button>}
+                </div>
+                <div className="dk-hero-art" aria-hidden="true"><Mascot mode="write" size={300}/><span>我是小青，幫你找題、排大綱、寫稿和查核。</span></div>
               </div>}
             </div>}
             {stage === 1 && <div className="dk-view" key="s1">
@@ -1029,32 +1035,14 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               aria-label="來源與摘錄"
             >
               {sources.map((s, i) => (
-                <article className="evidence-card" key={s.id || s.url}>
-                  <header className="evidence-heading">
-                    <span className="source-glyph">{i + 1}</span>
-                    <div>
-                      <b>{s.title || "未命名來源"}</b>
-                      <small>
-                        {s.publisher || "原始資料"}
-                        {s.date ? ` · ${s.date}` : ""} ·{" "}
-                        {s.status === "verified"
-                          ? "已核對"
-                          : s.status === "conflict"
-                            ? "有矛盾"
-                            : "待核對"}
-                      </small>
-                    </div>
-                  </header>
-                  <p>{s.excerpt || "尚未回報原文摘錄。"}</p>
-                  <div className="evidence-actions">
-                    <a
-                      href={safeUrl(s.url) || undefined}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      閱讀原文 <ArrowUpRight size={12} />
-                    </a>
+                <article className="dk-src" key={s.id || s.url}>
+                  <i>{i + 1}</i>
+                  <div>
+                    <h3>{s.title || "未命名來源"}</h3>
+                    <p className="meta"><b>{s.publisher || "原始資料"}</b>{s.date ? <span>{s.date}</span> : null}<span className={"dk-chip " + (s.status === "verified" ? "ok" : s.status === "conflict" ? "bad" : "warn")}>{s.status === "verified" ? "已核對" : s.status === "conflict" ? "有矛盾" : "待核對"}</span></p>
+                    <blockquote>{s.excerpt || "尚未回報原文摘錄。"}</blockquote>
                   </div>
+                  {safeUrl(s.url) && <a className="dk-btn" href={safeUrl(s.url)} target="_blank" rel="noopener noreferrer">閱讀原文<ArrowUpRight size={14}/></a>}
                 </article>
               ))}
               {!sources.length && !progress.length && (

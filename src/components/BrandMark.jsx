@@ -1,23 +1,13 @@
-import React, { useId } from "react";
+import React from "react";
 
-/** 青報寫作室圖示：三橫一豎是「青」字頭，也是一行行稿子；豎筆往下收成鋼筆尖。 */
+/** 青報寫作室圖示：戴貝雷帽、拿鉛筆的小作家「小青」。底色跟著配色選單的強調色走。 */
 export default function BrandMark({ size = 40, className = "", title = "青報寫作室" }) {
-  const id = useId().replace(/:/g, "");
-  return <svg className={"brand-mark " + className} width={size} height={size} viewBox="0 0 512 512" role="img" aria-label={title}>
-    <defs>
-      <linearGradient id={id + "g"} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3fe3c4"/><stop offset=".52" stopColor="#1f9cf0"/><stop offset="1" stopColor="#4b46e5"/></linearGradient>
-      <linearGradient id={id + "s"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".38"/><stop offset=".55" stopColor="#fff" stopOpacity="0"/></linearGradient>
-    </defs>
-    <rect width="512" height="512" rx="116" fill={`url(#${id}g)`}/>
-    <path d="M116 0h280a116 116 0 0 1 116 116v70C420 236 150 250 0 170v-54A116 116 0 0 1 116 0z" fill={`url(#${id}s)`}/>
-    <g fill="#fff">
-      <rect x="237" y="96" width="38" height="232" rx="19"/>
-      <rect x="170" y="140" width="172" height="38" rx="19"/>
-      <rect x="194" y="210" width="124" height="38" rx="19"/>
-      <rect x="126" y="280" width="260" height="38" rx="19"/>
-      <path d="M206 336h100c8 34-8 70-50 104-42-34-58-70-50-104z"/>
-    </g>
-    <circle cx="256" cy="368" r="11" fill="#2a78ea"/>
-    <path d="M256 378v58" stroke="#2a78ea" strokeWidth="7" strokeLinecap="round"/>
+  return <svg className={"brand-mark " + className} width={size} height={size} viewBox="0 0 32 32" shapeRendering="crispEdges" role="img" aria-label={title}>
+    <rect className="bm-bg" width="32" height="32" rx="7" shapeRendering="auto"/>
+    <g fill="#fff"><rect x="8" y="13" width="14" height="1"/><rect x="7" y="14" width="16" height="10"/><rect x="8" y="24" width="14" height="1"/><rect x="10" y="25" width="3" height="2"/><rect x="17" y="25" width="3" height="2"/></g>
+    <g fill="#0f172a"><rect x="14" y="6" width="2" height="2"/><rect x="9" y="8" width="13" height="3"/><rect x="8" y="10" width="15" height="2"/><rect x="7" y="12" width="5" height="1"/><rect x="11" y="16" width="2" height="3"/><rect x="17" y="16" width="2" height="3"/><rect x="14" y="20" width="2" height="1"/><rect x="25" y="20" width="2" height="2"/></g>
+    <g fill="#ff8fa3"><rect x="9" y="20" width="2" height="1"/><rect x="19" y="20" width="2" height="1"/><rect x="25" y="10" width="2" height="2"/></g>
+    <rect x="25" y="12" width="2" height="8" fill="#ffc83d"/>
+    <rect x="23" y="17" width="2" height="3" fill="#fff"/>
   </svg>;
 }
