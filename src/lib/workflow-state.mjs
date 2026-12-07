@@ -22,6 +22,8 @@ export const workflowSchema = z.object({
     .array(z.object({ title: str(500), url: str(2000) }))
     .max(100)
     .default([]),
+  // 作者在對話裡交代過的要求（例如「題目不要有冒號」）；之後每個任務都帶入，不必重講。
+  authorNotes: z.array(str(500)).max(12).default([]),
   draftFor: str(100).default(""),
   finalAccepted: str(100).default(""),
   quality: z

@@ -9,7 +9,7 @@ const delay = (ms, _value, { signal } = {}) => new Promise((resolve, reject) => 
 });
 const utf8Bytes = text => new TextEncoder().encode(text).length;
 import { callWorkspaceTool, readWorkspace, WorkspaceError } from "./workspace.mjs";
-import { parseCollaborationResult, researchContractPrompt, outlineContractPrompt, outlineTaskResultSchema, qualityContractPrompt, qualityTaskResultSchema, collaborationResultSchema, AUTHOR, planningContractPrompt, inspectPlanningTitle, parsePlanningTitleRepair, parsePlanningHeadingRepair, planningHeadingRepairResponseSchema, planningTitleRepairResponseSchema, validatePlanningResult } from "../src/lib/collaboration.mjs";
+import { parseCollaborationResult, researchContractPrompt, outlineContractPrompt, outlineTaskResultSchema, qualityContractPrompt, qualityTaskResultSchema, collaborationResultSchema, AUTHOR, planningContractPrompt, inspectPlanningTitle, parsePlanningTitleRepair, parsePlanningHeadingRepair, planningHeadingRepairResponseSchema, planningTitleRepairResponseSchema, validatePlanningResult, tidyTopicTitle } from "../src/lib/collaboration.mjs";
 import { paragraphs } from "../src/lib/core.mjs";
 import { articleSignature } from "../src/lib/workflow-state.mjs";
 import { normalizeDraftSection, countDraftCharacters, sectionLengthRange, inspectDraftLength, inspectSectionHeadings, HEADING_CONTRACT_PROMPT } from "../src/lib/writing-contract.mjs";
@@ -20,6 +20,16 @@ import { lintEditorial, lintSummary, polishPrompt } from "../src/lib/editorial-s
 const OWNER = "standalone-owner";
 const now = () => new Date().toISOString();
 const cleanJson = text => JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
+/** 模型只需列出網址；來源標題、機構與日期一律由本機依實際搜尋結果回填，省下重抄的輸出量，也避免抄錯網址。 */
+export function fillResearchSources(text, observed = []) {
+  let data;
+  try { data = cleanJson(text); } catch { return text; }
+  if (data?.kind !== "research" || !Array.isArray(data.topics)) return text;
+  const byUrl = new Map(observed.map(s => [s.url, s]));
+  const urls = [...new Set([...data.topics.flatMap(t => Array.isArray(t?.sourceUrls) ? t.sourceUrls : []), ...(Array.isArray(data.sources) ? data.sources.map(s => s?.url) : [])].filter(u => byUrl.has(u)))].slice(0, 30);
+  data.sources = urls.map(url => { const s = byUrl.get(url); return { title: String(s.title || url).slice(0, 500), publisher: String(s.publisher || "").slice(0, 300), url, date: String(s.date || "").slice(0, 30), tier: "4", excerpt: "" }; });
+  return JSON.stringify(data);
+}
 function outlineFormatPreview(text, previous = null) {
   let value;
   try { value = cleanJson(text); } catch { return previous; }
@@ -89,7 +99,7 @@ export function compactTaskPrompt(task, action, extra = "") {
     quality: ["today", "column", "mode", "minWords", "maxWords", "topic", "eventDate", "conflict", "thesis", "concepts", "sources", "claims", "outline", "sectionHeadings", "title", "body", "feedback", "limitations"],
     discuss: Object.keys(original),
   }[action] || Object.keys(original);
-  const material = Object.fromEntries([...new Set([...keys, "columnDirection"])].filter(k => original[k] !== undefined).map(k => [k, original[k]]));
+  const material = Object.fromEntries([...new Set([...keys, "columnDirection", "authorNotes"])].filter(k => original[k] !== undefined).map(k => [k, original[k]]));
   const directions = {
     discuss: "依使用者要求以 JSON 回 message：{\"kind\":\"message\",\"text\":\"直接回答使用者問題的繁體中文文字\"}。text必須是頂層字串，不用message/content等外層包裝；資料不足回clarification。若要改稿需遵守本篇核准狀態。",
     research: "依實際搜尋證據提供候選題；資料不足回 clarification。",
@@ -290,6 +300,8 @@ export class JobRunner {
         return { ...output, searched: search && this.mockSearch ? output.searched === true : false, provider: id };
       } catch (e) {
         if (signal.aborted) throw e;
+        // 回覆被截斷或遭拒：換備援模型只會把同一份長提示整份重跑、重複計費，直接暫停讓作者決定。
+        if (e instanceof ProviderError && e.status === 422) { job.errors[id] = e.message; await this.save(job); throw Error(e.message); }
         if (useResponseSchema && e instanceof ProviderError && e.status === 400) {
           job.structuredSchemaUnsupported ||= {}; job.structuredSchemaUnsupported[id] = true;
           compatibilityDeadline = schemaAttemptDeadline;
@@ -590,14 +602,14 @@ export class JobRunner {
     if (!this.mockSearch && (grounding.sources.filter(s => s.kind === "news").length < (task.topicCount || 5) || grounding.sources.length < 2)) {
       await this.submit(job, { kind: "clarification", summary: "公共搜尋取得的近期新聞來源不足指定題數，百科修改時間不能當作事件日期；未產生候選題。", questions: ["請調整明確題數或提供更多公開原文來源；不會默默放寬日期範圍。"] }, { searched: true, sources: grounding.sources, model: "公共搜尋" }); return;
     }
-    const synthesis = await this.model(job, prompts(task, "research", `${researchContractPrompt(task.topicCount || 5, grounding.sources.map(s => s.url))}\n以下是本機剛從公開HTTP搜尋與RSS取得的來源摘要與可用連結，仍未逐篇閱讀原文。RSS發布日期、GDELT觀測日期及Wikipedia修改日期均不能直接當成事件日期；事件日期無法從已提供來源摘要驗證時清楚標示待核對或回clarification。百科只供背景，不能當作近期新聞事件。查重沒有另行搜尋青年日報時只能pending，不得猜low。候選 topics.sourceUrls 與 sources.url 必須逐字使用清單中的網址；不得輸出其他網址。若每題不足兩筆來源，請回 clarification。\n<grounded_summary>${grounding.text}</grounded_summary>\n<grounded_urls>${JSON.stringify(grounding.sources)}</grounded_urls>\n只輸出符合任務格式的 JSON。`, compactResearchExtra(task, grounding)), false, signal);
+    const synthesis = await this.model(job, prompts(task, "research", `${researchContractPrompt(task.topicCount || 5, grounding.sources.map(s => s.url), taskMaterial(task).column)}\n以下是本機剛從公開HTTP搜尋與RSS取得的來源摘要與可用連結，仍未逐篇閱讀原文。RSS發布日期、GDELT觀測日期及Wikipedia修改日期均不能直接當成事件日期；事件日期無法從已提供來源摘要驗證時清楚標示待核對或回clarification。百科只供背景，不能當作近期新聞事件。查重沒有另行搜尋青年日報時只能pending，不得猜low。候選 topics.sourceUrls 與 sources.url 必須逐字使用清單中的網址；不得輸出其他網址。若每題不足兩筆來源，請回 clarification。\n<grounded_summary>${grounding.text}</grounded_summary>\n<grounded_urls>${JSON.stringify(grounding.sources)}</grounded_urls>\n只輸出符合任務格式的 JSON。`, compactResearchExtra(task, grounding)), false, signal);
     if (!synthesis) return;
     // Store bounded raw model data in the private job checkpoint so a strict failure can be diagnosed.
     job.researchOutput = typeof synthesis.text === "string" && synthesis.text.length <= 200000 ? { text: synthesis.text, model: synthesis.model, date: now() } : null;
     job.validationFailure = null;
     this.save(job);
     let result;
-    try { result = parseCollaborationResult(synthesis.text, "research"); }
+    try { result = parseCollaborationResult(fillResearchSources(synthesis.text, grounding.sources), "research"); }
     catch (error) { job.validationFailure = { stage: "schema", message: error.message, date: now() }; this.save(job); throw error; }
     if (result.kind === "research") {
       const verified = new Set(grounding.sources.map(x => x.url));
@@ -612,6 +624,7 @@ export class JobRunner {
         result = { kind: "clarification", summary: "公開搜尋來源不足以支持指定題數與每題兩筆來源，或模型提供了未在搜尋結果中的網址；未寫入候選題。", questions: ["請縮小研究範圍，或補充可核對的原文來源後重試。"] };
       } else {
         job.validationFailure = null; this.save(job);
+        result.topics = result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title) }));
         const byUrl = new Map(grounding.sources.map(s => [s.url, s]));
         if (!this.mockSearch) result.topics = result.topics.map(t => ({ ...t, reason: `${t.reason} 事件日期仍需另行核對原文；公開來源日期不等於事件日期。`, duplicate: { ...t.duplicate, risk: "pending", urls: "", checkedAt: "", note: "尚未完成青年日報指定專欄的實際查重搜尋；不得依模型推測判為低風險。" } }));
         result.sources = result.sources.map(s => ({ ...s, title: byUrl.get(s.url).title, publisher: byUrl.get(s.url).publisher || "待核對", date: byUrl.get(s.url).date || "", tier: "4", excerpt: `公共搜尋／RSS來源摘要；尚未逐篇閱讀原文，需由作者核對。${String(byUrl.get(s.url).excerpt || "").slice(0, 10000)}` }));

@@ -79,6 +79,20 @@ test("Claude 槽送出完整作者規範提示詞，而非小模型壓縮版", a
   assert.equal(sent, "FULL-PROMPT");
 });
 
+test("回覆被截斷時不換備援模型整份重跑（避免重複計費）", async () => {
+  const { JobRunner } = await import("../server/jobs.mjs");
+  const { ProviderError } = await import("../server/providers.mjs");
+  const db = browserDatabase(memoryStorage());
+  const store = browserProviderStore(memoryStorage());
+  await store.update({ claude: fakeKey }, true, { pin: "abc12345" });
+  const calls = [];
+  const runner = new JobRunner(db, store, { publicSearchImpl: async () => { throw Error("unused"); }, generateImpl: async id => { calls.push(id); throw new ProviderError("Claude 回覆超過長度上限而被截斷", 422); } });
+  const job = { id: "j", taskId: "t", status: "running", cooldowns: {}, errors: {}, seq: 0 };
+  runner.read = () => ({ status: "running" }); runner.assertCurrent = () => {}; runner.save = () => {};
+  await assert.rejects(runner.model(job, { full: "P", compact: "P" }, false, new AbortController().signal), /截斷/);
+  assert.equal(calls.length, 1);
+});
+
 test("儲存層只保留 5 筆任務，完成任務移除大型欄位", () => {
   const storage = memoryStorage();
   const db = browserDatabase(storage);

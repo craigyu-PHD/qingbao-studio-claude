@@ -68,8 +68,8 @@ export class ClaudeCallError extends Error {
   constructor(message, status = 0, retryAfter = 0) { super(message); this.status = status; this.retryAfter = retryAfter; }
 }
 
-export function claudeClient(key) {
-  return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries: 1 });
+export function claudeClient(key, maxRetries = 1) {
+  return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true, maxRetries });
 }
 
 function mapError(error, signal) {
@@ -87,7 +87,7 @@ function mapError(error, signal) {
 
 function finalText(message) {
   if (message.stop_reason === "refusal") throw new ClaudeCallError("Claude 基於安全政策拒絕了本次請求；請調整題目或內容後重試。", 422);
-  if (message.stop_reason === "max_tokens") throw new ClaudeCallError("Claude 回覆超過長度上限而被截斷；已保留進度，可重試。", 502);
+  if (message.stop_reason === "max_tokens") throw new ClaudeCallError("Claude 回覆超過長度上限而被截斷；已暫停，未自動重跑以免重複計費。", 422);
   return message.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
 }
 
@@ -112,7 +112,8 @@ export async function claudeGenerate(model, key, prompt, { signal, maxOutputToke
 
 /** 帶伺服器端工具（web_search／web_fetch）的呼叫；處理 pause_turn 續跑，回傳全部內容區塊。 */
 export async function claudeWithTools(model, key, prompt, tools, { signal, maxOutputTokens = 16000, effort } = {}) {
-  const client = claudeClient(key);
+  // 帶搜尋的呼叫不讓 SDK 自動重送：重送會把已做過的搜尋再算一次錢。
+  const client = claudeClient(key, 0);
   const messages = [{ role: "user", content: prompt }];
   const blocks = [];
   const started = Date.now();
