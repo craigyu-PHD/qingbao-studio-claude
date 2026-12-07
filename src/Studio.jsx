@@ -95,10 +95,12 @@ const duplicateLabel = dup => {
   return dup?.risk === "high" ? `青年日報已寫過同一事件（${n} 篇）${note}`
     : dup?.risk === "medium" ? `青年日報有相近題材（${n} 篇）${note}`
     : dup?.risk === "low" ? `青年日報查重：未見同一事件的評論${note}`
+    : /已關閉青年日報查重/.test(dup?.note || "") ? "未查重（已關閉青年日報查重）；投稿前請自行搜尋確認"
     : /模型判定重複/.test(dup?.note || "") ? "青年日報可能寫過相近題材，但沒有取得可核對的網址；投稿前請自行搜尋確認"
     : "青年日報查重：尚未完成，投稿前請自行搜尋確認";
 };
 import A4Editor from "./components/A4Editor.jsx";
+import { duplicateCheckEnabled, setDuplicateCheck } from "./browser/duplicate-pref.mjs";
 import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport, unlockProviders, lockProviders } from "./lib/host-bridge.mjs";
 import InlinePlan from "./components/InlinePlan.jsx";
 import KeySetupWizard from "./components/KeySetupWizard.jsx";
@@ -356,6 +358,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const prevStage = useRef(0);
   useEffect(() => { prevStage.current = stage; }, [stage]);
   const [cheer, setCheer] = useState("");
+  const [dupCheck, setDupCheck] = useState(duplicateCheckEnabled);
   // 舊流程以「目前面板」切換焦點；新版改成切換步驟。
   const setActivePanel = id => { if (id === "outline") setStage(1); else if (id === "editor") setStage(2); };
   useEffect(() => { try { localStorage.setItem("qingbao-copilot-v3", copilotOpen ? "open" : "closed"); } catch {} }, [copilotOpen]);
@@ -854,6 +857,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               {["兩岸論壇", "國際瞭望"].map(c => <button key={c} type="button" aria-pressed={d.column === c} title={c === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"} onClick={() => d.column !== c && patch({ column: c })}>{c}</button>)}
             </div>
             {d.column === "兩岸論壇" && <label className="dk-stance" title="預設為進階批判版：只剖析中共、不提臺灣或我國反應、結論停在制度診斷。勾選後本篇改為傳統心防型，可收束到我國因應與心防。"><input type="checkbox" checked={!!d.taiwanMode} onChange={e => patch({ taiwanMode: e.target.checked })} />傳統心防型</label>}
+            {browserMode && <label className="dk-stance" title="選題後到《青年日報》查同一事件是否已寫過。每輪多一次網路搜尋呼叫（最多 5 次搜尋）；關閉可省這筆費用，候選卡片會標「未查重」。"><input type="checkbox" checked={dupCheck} onChange={e => { setDuplicateCheck(e.target.checked); setDupCheck(e.target.checked); }} />青年日報查重</label>}
             <select aria-label="研究期間" value={w.days} onChange={e => pw({ days: Number(e.target.value) })}>{[7,14,30,90,180,365].map(n => <option key={n} value={n}>近 {n} 天</option>)}</select>
           </fieldset>
           <div className="dk-status" data-state={task && presentation.active ? "busy" : paused || !connected ? "warn" : "idle"} role="status">

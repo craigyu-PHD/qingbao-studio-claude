@@ -651,8 +651,8 @@ html .studio.v9.workbench-continuous.desk {
     & .dk-bar > .dk-discard { padding-inline: 9px; }
     & .dk-bar > .dk-discard span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  /* 更窄時：專欄、心防型與期間固定排到第二列，第一列留步驟、狀態與問小青 */
-  @media (min-width: 821px) and (max-width: 1100px) {
+  /* 更窄時：專欄、心防型、查重與期間固定排到第二列，第一列留步驟、狀態與問小青 */
+  @media (min-width: 821px) and (max-width: 1200px) {
     & .dk-bar > .dk-scope:not([hidden]) { order: 9; flex: 1 0 100%; }
   }
 

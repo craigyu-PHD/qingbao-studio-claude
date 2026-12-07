@@ -2,6 +2,7 @@
 import { browserDatabase } from "./db.mjs";
 import { browserProviderStore } from "./provider-store.mjs";
 import { createClaudeSearch, createClaudeDuplicateCheck, claudeFetchOriginal } from "./claude-research.mjs";
+import { duplicateCheckEnabled } from "./duplicate-pref.mjs";
 import { listClaudeModels, setClaudeObserver } from "../../server/claude.mjs";
 import { publishLive, resetLive } from "../lib/live-feed.mjs";
 import { JobRunner } from "../../server/jobs.mjs";
@@ -18,6 +19,7 @@ function boot() {
     const jobs = new JobRunner(db, providers, {
       publicSearchImpl: createClaudeSearch(providers),
       duplicateCheckImpl: createClaudeDuplicateCheck(providers),
+      duplicateCheckEnabled,
       fetchOriginalImpl: claudeFetchOriginal,
       budgetMs: 900000, maxBudgetMs: 900000,
       callTimeoutMs: 300000, maxCallTimeoutMs: 300000,

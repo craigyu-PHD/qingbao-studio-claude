@@ -400,3 +400,16 @@ test('青年日報查重：結果寫進候選；查重失敗不擋候選題、�
     }finally{db.close();}
   }
 });
+
+test('青年日報查重關閉：不呼叫查重、不多一次搜尋，候選卡片標為未查重',async()=>{
+  const db=localDatabase();let checks=0;
+  try{
+    const prepared=await prepare(db);
+    const runner=new JobRunner(db,store(['gemini']),{publicSearchImpl:publicSearch,fetchImpl:metadataFetch,
+      duplicateCheckImpl:async()=>{checks++;return[];},duplicateCheckEnabled:()=>false,
+      generateImpl:async()=>({text:researchReply(goodTitles),model:'synthetic'})});
+    const job=await runner.create(prepared.id);assert.equal((await settle(runner,job.id)).status,'complete');assert.equal(checks,0);
+    const t=JSON.parse((await readWorkspace(db,'standalone-owner')).library.documents[0].collaboration.researchResult).topics;
+    assert.ok(t.every(x=>x.duplicate.risk==='pending'&&/已關閉青年日報查重/.test(x.duplicate.note)));
+  }finally{db.close();}
+});

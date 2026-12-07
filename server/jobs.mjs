@@ -17,6 +17,7 @@ import { PROVIDERS, ProviderError, generate, providerCredentialId } from "./prov
 import { CACHE_MARK } from "./claude.mjs";
 import { lintEditorial, lintSummary, polishPrompt } from "../src/lib/editorial-standard.mjs";
 
+export const DUPLICATE_CHECK_OFF_NOTE = "作者已關閉青年日報查重，本輪未搜尋。";
 const OWNER = "standalone-owner";
 const now = () => new Date().toISOString();
 const cleanJson = text => JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, ""));
@@ -139,7 +140,7 @@ function abortable(promise, signal) {
 }
 
 export class JobRunner {
-  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, duplicateCheckImpl, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false } = {}) {
+  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, duplicateCheckImpl, duplicateCheckEnabled, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false } = {}) {
     this.polishEnabled = polishDraft;
     this.db = db;
     this.providers = providers;
@@ -150,6 +151,7 @@ export class JobRunner {
     this.fetchOriginalImpl = fetchOriginalImpl || (async (...args) => { const path = "./quality-sources.mjs"; return (await import(/* @vite-ignore */ path)).fetchQualityOriginal(...args); });
     this.publicSearchImpl = publicSearchImpl || searchImpl || publicSearch;
     this.duplicateCheckImpl = duplicateCheckImpl;
+    this.duplicateCheckEnabled = duplicateCheckEnabled; // 作者可關閉查重以省一次搜尋呼叫
     // Compatibility seam for the pre-existing QA mocks only; production generate never enters it.
     this.mockSearch = generateImpl !== generate && !publicSearchImpl && !searchImpl;
     this.budgetMs = Math.min(Math.max(budgetMs, 1), maxBudgetMs);
@@ -658,6 +660,10 @@ export class JobRunner {
   /** 依作者規範先查《青年日報》是否寫過同一事件；查不到或失敗就維持「待查重」，不阻擋候選題。 */
   async checkDuplicates(job, task, result, signal) {
     if (!this.duplicateCheckImpl) return result;
+    if (this.duplicateCheckEnabled && !this.duplicateCheckEnabled()) {
+      await this.progress(job, "sources", "已關閉青年日報查重，這輪不搜尋；候選卡片標為未查重。");
+      return { ...result, topics: result.topics.map(t => ({ ...t, duplicate: { ...t.duplicate, risk: "pending", urls: "", checkedAt: "", note: DUPLICATE_CHECK_OFF_NOTE } })) };
+    }
     await this.progress(job, "sources", "正在到《青年日報》查這幾個事件是否已寫過（最多 5 次搜尋）…");
     try {
       const found = await this.duplicateCheckImpl(task, result.topics, { signal });
