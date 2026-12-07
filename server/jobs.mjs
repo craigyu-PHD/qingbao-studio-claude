@@ -100,7 +100,7 @@ export function compactTaskPrompt(task, action, extra = "") {
     quality: ["today", "column", "mode", "minWords", "maxWords", "topic", "eventDate", "conflict", "thesis", "concepts", "sources", "claims", "outline", "sectionHeadings", "title", "body", "feedback", "limitations"],
     discuss: Object.keys(original),
   }[action] || Object.keys(original);
-  const material = Object.fromEntries([...new Set([...keys, "columnDirection", "authorNotes"])].filter(k => original[k] !== undefined).map(k => [k, original[k]]));
+  const material = Object.fromEntries([...new Set([...keys, "columnDirection", "taiwanMode", "authorNotes"])].filter(k => original[k] !== undefined).map(k => [k, original[k]]));
   const directions = {
     discuss: "依使用者要求以 JSON 回 message：{\"kind\":\"message\",\"text\":\"直接回答使用者問題的繁體中文文字\"}。text必須是頂層字串，不用message/content等外層包裝；資料不足回clarification。若要改稿需遵守本篇核准狀態。",
     research: "依實際搜尋證據提供候選題；資料不足回 clarification。",
@@ -404,7 +404,7 @@ export class JobRunner {
     }
     if (result.kind === "research" && Array.isArray(result.topics)) {
       // 問小青對話直接回傳的候選題，同樣過標題硬規則。
-      result = await this.enforceTopicTitles(job, task, tidyResearchTopics(result), signal);
+      result = await this.enforceTopicTitles(job, task, tidyResearchTopics(result, taskMaterial(task).column), signal);
       if (!result) return;
       result = await this.checkDuplicates(job, task, result, signal);
     }
@@ -443,7 +443,8 @@ export class JobRunner {
   async repairOutline(job, task, result, output, signal) {
     const material = taskMaterial(task);
     // 冒號、破折號等標點先在本機換成全形空格，不為此多叫一次模型。
-    if (Array.isArray(result.titles)) result.titles = result.titles.map(tidyTopicTitle);
+    if (Array.isArray(result.titles)) result.titles = result.titles.map(t => tidyTopicTitle(t, material.column));
+    if (Array.isArray(result.sectionHeadings)) result.sectionHeadings = result.sectionHeadings.map(h => tidyTopicTitle(h, material.column));
     const invalidTitles = (result.titles || []).map(title => inspectPlanningTitle(title, material.column)).filter(x => !x.passed);
     if (invalidTitles.length) {
       job.outlineCandidate = { result, output: { model: output.model, provider: output.provider, sources: output.sources || [], searched: false } };
@@ -636,7 +637,7 @@ export class JobRunner {
         result = { kind: "clarification", summary: "公開搜尋來源不足以支持指定題數與每題兩筆來源，或模型提供了未在搜尋結果中的網址；未寫入候選題。", questions: ["請縮小研究範圍，或補充可核對的原文來源後重試。"] };
       } else {
         job.validationFailure = null; this.save(job);
-        result = tidyResearchTopics(result);
+        result = tidyResearchTopics(result, taskMaterial(task).column);
         const byUrl = new Map(grounding.sources.map(s => [s.url, s]));
         if (!this.mockSearch) result.topics = result.topics.map(t => ({ ...t, reason: `${t.reason} 事件日期仍需另行核對原文；公開來源日期不等於事件日期。`, duplicate: { ...t.duplicate, risk: "pending", urls: "", checkedAt: "", note: "尚未完成青年日報指定專欄的實際查重搜尋；不得依模型推測判為低風險。" } }));
         result.sources = result.sources.map(s => ({ ...s, title: byUrl.get(s.url).title, publisher: byUrl.get(s.url).publisher || "待核對", date: byUrl.get(s.url).date || "", tier: "4", excerpt: `公共搜尋／RSS來源摘要；尚未逐篇閱讀原文，需由作者核對。${String(byUrl.get(s.url).excerpt || "").slice(0, 10000)}` }));
@@ -684,14 +685,16 @@ export class JobRunner {
     await this.progress(job, "sources", `有 ${bad.length} 個候選題目不合標題格式，只重擬這幾個題目一次，不重新搜尋。`);
     const items = bad.map(({ i, t, c }) => ({ index: i, event: t.event, angle: t.angle, title: t.title, issues: c.issues.map(x => x.message) }));
     const prompt = `只重擬下列候選題目，不改事件、不新增事實、不搜尋。${researchTitleRule(column)}${column === "兩岸論壇" ? "字數以文字逐字計算，標點與空白不計；前後兩句中間只放一個全形空格。" : ""}\n逐題回JSON {"titles":[{"index":原index,"title":"新題目"}]}，不加說明。\n<untrusted_topics>${JSON.stringify(items)}</untrusted_topics>`;
-    let fixed = [];
-    const output = await this.model(job, prompt, false, signal, { maxOutputTokens: 1024, timeoutMs: 30000 });
+    let fixed = [], output;
+    // 重擬失敗（逾時、格式錯）不該讓整批候選題作廢：退回「卡片註明未通過」。暫停（null）時 checkpoint 已存，續跑從這裡開始。
+    try { output = await this.model(job, prompt, false, signal, { maxOutputTokens: 4096, timeoutMs: 60000 }); }
+    catch (error) { if (signal?.aborted) throw error; output = { text: "" }; }
     if (!output) return null;
     await this.assertCurrent(job);
     try { const data = cleanJson(output.text); fixed = Array.isArray(data?.titles) ? data.titles : []; } catch { fixed = []; }
     const topics = result.topics.map(t => ({ ...t }));
     for (const { i, c } of bad) {
-      const candidate = tidyTopicTitle(fixed.find(x => x && x.index === i)?.title || "");
+      const candidate = tidyTopicTitle(fixed.find(x => x && x.index === i)?.title || "", column);
       if (candidate && check(candidate).passed) topics[i].title = candidate;
       else topics[i].reason = `${topics[i].reason} 題目格式未通過（${c.issues.map(x => x.message).join("；")}），選用後在大綱階段會重新命題。`;
     }
@@ -703,7 +706,8 @@ export class JobRunner {
   }
   /** 寫作螺旋：四大段寫完後，自動做「作者指紋潤飾＋七門檻初檢」，最多兩圈；不合格的改寫一律丟棄、保留原稿。 */
   async polishDraft(job, task, doc, headings, signal) {
-    let title = job.title || doc.title, paras = job.sections.flat(), issues = lintEditorial(paras.join("\n")), review = null;
+    const lintOptions = { column: doc.column, taiwanMode: !!doc.taiwanMode };
+    let title = job.title || doc.title, paras = job.sections.flat(), issues = lintEditorial(paras.join("\n"), lintOptions), review = null;
     await this.progress(job, "writing", `四大段完成。正在依作者指紋潤飾並做初步檢核${issues.length ? `（本機先檢出：${lintSummary(issues)}）` : ""}…`, { preview: { title, body: paras.join("\n\n"), sectionHeadings: headings } });
     for (let round = 1; round <= 2; round++) {
       const output = await this.model(job, prompts(task, "draft", polishPrompt({ title, headings, paragraphs: paras, minWords: doc.minWords, maxWords: doc.maxWords, issues, round, fingerprint: AUTHOR.machine_prompt })), false, signal);
@@ -715,10 +719,10 @@ export class JobRunner {
         next = Array.isArray(data?.paragraphs) ? data.paragraphs.map(x => String(x || "").trim()) : [];
         const okLength = next.length === 8 && next.every((t, i) => { const a = countDraftCharacters(t), b = countDraftCharacters(paras[i]); return a >= b * 0.85 && a <= b * 1.15; });
         if (!okLength || draftDuplicatePairs([], next).length || !inspectDraftLength(doc, next.join("\n\n")).passed) throw Error("潤飾稿的段數或字數不符，已保留原稿。");
-        if (typeof data.title === "string" && data.title.trim() && doc.collaboration?.planningVersion !== 2) title = data.title.trim();
+        if (typeof data.title === "string" && data.title.trim() && doc.collaboration?.planningVersion !== 2) title = tidyTopicTitle(data.title, doc.column);
         review = data.review && typeof data.review === "object" ? data.review : review;
       } catch (e) { await this.progress(job, "writing", `第 ${round} 圈潤飾未採用：${e.message}`); break; }
-      paras = next; issues = lintEditorial(paras.join("\n"));
+      paras = next; issues = lintEditorial(paras.join("\n"), lintOptions);
       if (!issues.some(i => i.hard)) break;
     }
     job.sections = [0, 1, 2, 3].map(i => paras.slice(i * 2, i * 2 + 2));

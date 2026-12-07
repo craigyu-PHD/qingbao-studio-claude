@@ -6,8 +6,8 @@ export default function HoverTip() {
   const [tip, setTip] = useState(null);
   const box = useRef(null);
   useEffect(() => {
-    let el = null, timer = 0;
-    const hide = () => { clearTimeout(timer); el = null; setTip(null); };
+    let el = null, timer = 0, watch = null;
+    const hide = () => { clearTimeout(timer); watch?.disconnect(); watch = null; el = null; setTip(null); };
     const show = (target, delay) => {
       const t = target?.closest?.("[title],[data-tip],button[aria-label]");
       if (t === el) return;
@@ -18,6 +18,10 @@ export default function HoverTip() {
       const text = (t.dataset.tip || (t.textContent.trim() ? "" : t.getAttribute("aria-label")) || "").trim();
       if (!text) return;
       el = t;
+      // 同一顆按鈕換了用途（例如「停止」變回「送出」）或被移除時，浮窗跟著更新或收起，不留過時說明。
+      watch = new MutationObserver(() => { const cur = el; hide(); if (cur?.isConnected && cur.matches(":hover")) show(cur, 0); });
+      watch.observe(t, { attributes: true, attributeFilter: ["title", "aria-label", "disabled"], childList: true, subtree: true });
+      if (t.parentNode) watch.observe(t.parentNode, { childList: true });
       timer = setTimeout(() => { if (t.isConnected) setTip({ text, rect: t.getBoundingClientRect() }); }, delay);
     };
     const over = e => { if (e.pointerType !== "touch") show(e.target, 140); };

@@ -30,10 +30,23 @@ const BANNED = [
 ];
 const RISKY_ONCE = [["不是A而是B", /不是[^。；]{1,30}而是/g], ["一方面另一方面", /一方面[^。]{0,60}另一方面/g], ["真正問題在於", /真正(的)?問題在於/g]];
 
-/** 檢出正文中的 AI 痕跡與版面問題；回傳 [{label, count, sample}]。 */
-export function lintEditorial(body = "") {
+// 進階批判版〈兩岸論壇〉的單向鐵律：不寫我方立場與反應（作者勾選「傳統心防型」時解除）。
+// 「臺灣」可能只是事件地點（如臺灣海峽），列為提醒、不硬擋；「我國、國軍、國人、我方、我軍」直接代表我方視角，硬擋。
+const STRAIT_HARD = ["我方視角", /我國|國人|我方|我軍|(?<!中」?)國軍/g];
+const STRAIT_SOFT = [["提及臺灣（只可作事件地點或對象，不寫臺灣如何反應）", /臺灣|台灣/g], ["民主自由對照", /民主自由|自由民主|民主制度|民主社會/g]];
+
+/** 檢出正文中的 AI 痕跡與版面問題；回傳 [{label, count, sample}]。column、taiwanMode 用於〈兩岸論壇〉單向鐵律。 */
+export function lintEditorial(body = "", { column = "", taiwanMode = false } = {}) {
   const text = String(body);
   const issues = [];
+  if (column === "兩岸論壇" && !taiwanMode) {
+    const hits = text.match(STRAIT_HARD[1]);
+    if (hits?.length) issues.push({ label: STRAIT_HARD[0], count: hits.length, sample: [...new Set(hits)].slice(0, 3).join("、"), hard: true });
+    for (const [label, re] of STRAIT_SOFT) {
+      const soft = text.match(re);
+      if (soft?.length) issues.push({ label, count: soft.length, sample: [...new Set(soft)].slice(0, 3).join("、"), hard: false });
+    }
+  }
   for (const [label, re] of BANNED) {
     const hits = text.match(re);
     if (hits?.length) issues.push({ label, count: hits.length, sample: [...new Set(hits)].slice(0, 3).join("、"), hard: true });

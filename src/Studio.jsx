@@ -680,7 +680,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const hasBody = !!d.body.trim();
   const writing = !!task && ["draft", "compose", "revise"].includes(task.action);
   const titleCheck = inspectPlanningTitle(planDoc.title, d.column);
-  const lint = hasBody ? lintEditorial(d.body) : [];
+  const lint = hasBody ? lintEditorial(d.body, { column: d.column, taiwanMode: !!d.taiwanMode }) : [];
   const hardLint = lint.filter(i => i.hard);
   const outlineReady = !!d.title.trim() && !!d.thesis.trim() && d.sectionHeadings?.length === 4 && d.sectionHeadings.every(x => x.trim()) && d.outline.length === 8 && d.outline.every(x => x.note.trim());
   const planFilled = (planDoc.outline || []).filter(p => p.note?.trim()).length;
@@ -853,6 +853,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <div className="dk-seg" role="group" aria-label="選擇專欄">
               {["兩岸論壇", "國際瞭望"].map(c => <button key={c} type="button" aria-pressed={d.column === c} title={c === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"} onClick={() => d.column !== c && patch({ column: c })}>{c}</button>)}
             </div>
+            {d.column === "兩岸論壇" && <label className="dk-stance" title="預設為進階批判版：只剖析中共、不提臺灣或我國反應、結論停在制度診斷。勾選後本篇改為傳統心防型，可收束到我國因應與心防。"><input type="checkbox" checked={!!d.taiwanMode} onChange={e => patch({ taiwanMode: e.target.checked })} />傳統心防型</label>}
             <select aria-label="研究期間" value={w.days} onChange={e => pw({ days: Number(e.target.value) })}>{[7,14,30,90,180,365].map(n => <option key={n} value={n}>近 {n} 天</option>)}</select>
           </fieldset>
           <div className="dk-status" data-state={task && presentation.active ? "busy" : paused || !connected ? "warn" : "idle"} role="status">
@@ -919,7 +920,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                   <button type="button" className="dk-btn primary" disabled={!canEdit || busy} onClick={() => run("research", command)}><Search size={16}/>{command.trim() ? "依我寫的方向找 5 個主題" : "直接找 5 個候選主題"}</button>
                 </div>
                 <div className="dk-ideas">
-                  {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "國防與全民韌性"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => { setCommand(t); setAskMode("task"); setCopilotOpen(true); requestAnimationFrame(() => document.querySelector(".dk-compose textarea")?.focus()); }}>{t}</button>)}
+                  {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "中共經濟困境與政策失靈"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => { setCommand(t); setAskMode("task"); setCopilotOpen(true); requestAnimationFrame(() => document.querySelector(".dk-compose textarea")?.focus()); }}>{t}</button>)}
                 </div>
                 {library.documents.some(x => x.id !== d.id && (x.title || x.body.trim())) && <div className="dk-recent"><h4>接著寫之前的稿件</h4>
                   {library.documents.filter(x => x.id !== d.id && (x.title || x.body.trim())).slice(0, 4).map(x => <button type="button" key={x.id} disabled={!canEdit || busy} onClick={() => act(async () => { await state.flush(); state.selectDoc(x.id); await state.flush(); setPreviousDraft(null); })}><b>{x.title || "未命名稿件"}</b><span>〈{x.column}〉・{countWords(x.body)} 字</span><ArrowRight size={15}/></button>)}

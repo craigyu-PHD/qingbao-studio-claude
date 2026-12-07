@@ -346,6 +346,9 @@ export function toMarkdown(d) {
     if (heading) blocks.push(`## ${heading}`);
     blocks.push(paragraph);
   }
+  // 文末附參考來源超連結（不列入正文八段與四小標）。
+  const sources = (d.sources || []).filter(s => s.status !== 'excluded' && safeUrl(s.url));
+  if (sources.length) blocks.push('---', '**參考來源**', sources.map((s, i) => `${i + 1}. [${String(s.title || s.url).replace(/[\[\]]/g, '')}](${safeUrl(s.url)})${s.publisher ? `　${s.publisher}` : ''}${s.date ? `　${s.date}` : ''}`).join('\n'));
   return blocks.join('\n\n') + '\n';
 }
 

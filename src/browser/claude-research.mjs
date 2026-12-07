@@ -62,7 +62,7 @@ export async function claudeFetchOriginal(source, { signal, providers } = {}) {
   const url = safeUrl(source.url);
   if (!url) throw Error("來源網址無效。");
   const { model, key } = pickModel(providers, "claude");
-  const result = await claudeWithTools(model, key, `請用 web_fetch 讀取這個網址一次：${url}\n讀取後只回覆「完成」。`, [{ type: toolVersions(model).fetch, name: "web_fetch", max_uses: 1, max_content_tokens: 12000 }], { signal, maxOutputTokens: 2000 });
+  const result = await claudeWithTools(model, key, `請用 web_fetch 讀取這個網址一次：${url}\n讀取後只回覆「完成」。`, [{ type: toolVersions(model).fetch, name: "web_fetch", max_uses: 1, max_content_tokens: 12000 }], { signal, maxOutputTokens: 4000 });
   const fetched = result.blocks.find(b => b.type === "web_fetch_tool_result");
   const content = fetched?.content;
   if (!content || content.type === "web_fetch_tool_error" || content.error_code) throw Error(`無法取得原文（${content?.error_code || "未回傳內容"}），需人工核對。`);
@@ -90,7 +90,7 @@ export function createClaudeDuplicateCheck(providers) {
 <untrusted_topics>${JSON.stringify(list)}</untrusted_topics>`;
     let result;
     try {
-      result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: 5, allowed_domains: ["ydn.com.tw"] }], { signal, maxOutputTokens: 3000, effort });
+      result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: 5, allowed_domains: ["ydn.com.tw"] }], { signal, maxOutputTokens: 8000, effort });
     } catch (error) {
       if (error instanceof ClaudeCallError) throw Error(`Claude 搜尋未完成：${error.message}`);
       throw error;

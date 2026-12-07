@@ -158,6 +158,8 @@ html .studio.desk {
   & .dk-seg button { border-radius: 9px; padding: 4px 14px; transition: background .25s var(--ease), color .2s, box-shadow .25s; }
   & .dk-seg button[aria-pressed="true"] { background: var(--panel); color: var(--text); box-shadow: 0 1px 3px rgba(15, 23, 42, .18), 0 0 0 1px var(--hair); }
   & .dk-scope select { height: 34px; border-radius: 11px; border-color: var(--hair); padding: 0 10px; }
+  & .dk-stance { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border-radius: 11px; box-shadow: 0 0 0 1px var(--hair); font-size: var(--fs-s); font-weight: 650; color: var(--text); white-space: nowrap; cursor: pointer; }
+  & .dk-stance input { width: 16px; height: 16px; margin: 0; accent-color: var(--vermilion); }
   & .dk-status { background: color-mix(in srgb, var(--panel) 80%, transparent); border-color: var(--hair); padding: 6px 8px 6px 13px; }
   & .dk-askbtn {
     display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 16px 0 6px; border: 0; border-radius: 999px;
@@ -372,6 +374,8 @@ html .studio.desk {
     & .dk-step[aria-current="step"] { background: var(--vermilion) !important; color: var(--on-accent, #fff); }
     & .dk-rail-tools { border-top: 0; padding-top: 0; }
     & .dk-bar { padding: 8px 12px 2px; }
+    & .dk-scope { flex-wrap: wrap; row-gap: 6px; max-width: 100%; }
+    & .dk-stance { min-height: 44px; }
     & .dk-title h1 { font-size: 22px; }
     & .dk-askbtn { display: none; }
     & .dk-body, & .dk-body[data-copilot="closed"], & .dk-body[data-copilot="open"] { padding: 8px 10px 10px; grid-template-columns: minmax(0, 1fr); }
@@ -635,8 +639,21 @@ html .studio.v9.workbench-continuous.desk {
 
   /* --- 上方列空間不足時，先縮說明文字與稿名，狀態與按鈕不截字 --- */
   @media (min-width: 821px) {
-    & .dk-bar > .dk-title { flex: 1 1 0; }
+    /* 步驟名稱永遠完整顯示（標題列最小寬度＝步驟名稱），說明文字才是可被壓縮的部分 */
+    & .dk-bar > .dk-title { flex: 1 1 0; min-width: min-content; }
+    & .dk-bar > .dk-title > h1 { flex: none; }
+    & .dk-bar > .dk-title > p { flex: 1 1 0; contain: inline-size; }
     & .dk-bar > :is(.dk-status, .dk-btn, .dk-bar-actions, .dk-scope) { flex-shrink: 0; }
+  }
+  /* 中等寬度：「放棄這篇」只留圖示（滑過有說明），把空間讓給步驟名稱與研究範圍；仍不夠時整列換行，不重疊 */
+  @media (min-width: 821px) and (max-width: 1280px) {
+    & .dk-bar { flex-wrap: wrap; column-gap: 10px; row-gap: 8px; }
+    & .dk-bar > .dk-discard { padding-inline: 9px; }
+    & .dk-bar > .dk-discard span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  }
+  /* 更窄時：專欄、心防型與期間固定排到第二列，第一列留步驟、狀態與問小青 */
+  @media (min-width: 821px) and (max-width: 1100px) {
+    & .dk-bar > .dk-scope:not([hidden]) { order: 9; flex: 1 0 100%; }
   }
 
   /* --- 分欄：稿台與問小青之間是一條可拖曳的細把手，不再留大空隙 --- */
@@ -647,7 +664,7 @@ html .studio.v9.workbench-continuous.desk {
   & .dk-split:hover i, & .dk-split:focus-visible i, & .dk-split:active i { background: var(--vermilion); height: 72px; }
 
   /* --- 頂列：同一列控制項同字級（--fs-s）、同字重 --- */
-  & .dk-bar :is(.dk-status > button, .dk-status time, .dk-seg button, .dk-scope select, .dk-btn, .dk-askbtn span) { font-size: var(--fs-s); font-weight: 700; }
+  & .dk-bar :is(.dk-status > button, .dk-status time, .dk-seg button, .dk-scope select, .dk-stance, .dk-btn, .dk-askbtn span) { font-size: var(--fs-s); font-weight: 700; }
   & .dk-bar .dk-doc small { font-size: var(--fs-s); }
   & .dk-bar .dk-doc b { font-size: var(--fs); }
   & .dk-discard { color: var(--muted); }

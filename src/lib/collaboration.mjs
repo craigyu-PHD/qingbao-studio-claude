@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { HEADING_CONTRACT_PROMPT, inspectDraftLength, inspectSectionHeadings } from "./writing-contract.mjs";
+import { HEADING_CONTRACT_PROMPT, inspectDraftLength, inspectSectionHeadings, TITLE_PUNCTUATION, hasTitlePunctuation, tidyTopicTitle } from "./writing-contract.mjs";
+export { TITLE_PUNCTUATION, hasTitlePunctuation, tidyTopicTitle };
 import { QUALITY_PROMPT, normalizeQualityResult, CONTENT_DIMENSIONS } from "./quality-review.mjs";
 import { preferredTopicCount, declinesResearch } from "./interaction.mjs";
 import author from "../data/author-v4.json" with { type: "json" };
@@ -90,21 +91,27 @@ export function researchTaskResultSchema(topicCount = 5, allowedUrls = []) {
   ]);
 }
 // 候選題目格式：取自作者 Obsidian〈06-《青年日報-兩岸論壇+國際瞭望》〉的標題要求（6＋6／7＋7、含「中」或「中共」、聚焦中共、不提臺灣）。
-// 「中」這類中文引號是作者規範允許的寫法（writing-rules.md 標題引擎），不列入禁用。
-export const TITLE_PUNCTUATION = /[：:︰﹕∶？?！!"“”—–]|--/u;
+// 〈兩岸論壇〉引號只允許「中」一種寫法（writing-rules.md 標題引擎：包含「中」、引號中的「中」或「中共」）。
 export function researchTitleRule(column = "兩岸論壇") {
   return column === "兩岸論壇"
-    ? "每題title就是可直接投稿的候選題目，必須符合〈兩岸論壇〉標題格式：前後兩句以一個全形空格隔開，採6＋6或7＋7字；須含「中」或「中共」；聚焦中共的作為與其矛盾、代價或困境，第二句補充或深化第一句（例如「中共窮兵黷武　難掩內部虛空」）；不得出現臺灣、台灣、我國、國軍；不得有冒號、問號、驚嘆號、破折號或西式引號，標點只可用「中」這類中文引號；不寫成新聞流水帳或論文題名。"
+    ? "每題title就是可直接投稿的候選題目，必須符合〈兩岸論壇〉標題格式：前後兩句以一個全形空格隔開，採6＋6或7＋7字；須含「中」或「中共」；聚焦中共的作為與其矛盾、代價或困境，第二句補充或深化第一句（例如「中共窮兵黷武　難掩內部虛空」）；不得出現臺灣、台灣、我國、國軍；不得有冒號、問號、驚嘆號、破折號或西式引號，引號只可用在「中」這一字（例如「中」國夢碎），其他詞不加任何引號；不寫成新聞流水帳或論文題名。"
     : "每題title就是可直接投稿的候選題目：一句或以全形空格隔開的兩句，簡潔且有定性判斷，不寫成新聞流水帳或論文題名；不得有冒號、問號、驚嘆號、破折號或西式引號。";
 }
-/** 本機修整候選題目：冒號、破折號與句中問號驚嘆號換成全形空格，句尾問號驚嘆號與西式引號去掉；「中」引號保留；不改字。 */
-export function tidyTopicTitle(title = "") {
-  return String(title).replace(/\s*(?:[：:︰﹕∶]|——|--|—|–)\s*/gu, "　").replace(/\s*[？?！!]+\s*(?=\S)/gu, "　").replace(/[？?！!"“”]/gu, "").replace(/\s+/gu, m => (m.includes("　") ? "　" : " ")).trim();
-}
 /** 候選題目一律不帶冒號等標點：不論結果來自找題任務、問小青對話或舊存檔，存入與顯示前都經過這裡。 */
-export function tidyResearchTopics(result) {
+export function tidyResearchTopics(result, column = "") {
   if (result?.kind !== "research" || !Array.isArray(result.topics)) return result;
-  return retitleResearch({ ...result, topics: result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title) })) }, result.topics.map(t => t.title));
+  return retitleResearch({ ...result, topics: result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title, column) })) }, result.topics.map(t => t.title));
+}
+/** 所有模型結果中的題目與小標（選題、大綱、選題撰寫、全文修訂）在驗證與存入前一律先經本機修整，冒號等標點不會再觸發退件或重試。 */
+export function tidyResultTitles(result, column = "") {
+  if (!result || typeof result !== "object") return result;
+  const one = v => (typeof v === "string" ? tidyTopicTitle(v, column) : v);
+  const list = a => (Array.isArray(a) ? a.map(one) : a);
+  if (result.kind === "research") return tidyResearchTopics(result, column);
+  if (result.kind === "outline") return { ...result, titles: list(result.titles), sectionHeadings: list(result.sectionHeadings) };
+  if (result.kind === "manuscript") return { ...result, title: one(result.title), ...(result.plan ? { plan: { ...result.plan, titles: list(result.plan.titles), sectionHeadings: list(result.plan.sectionHeadings) } } : {}) };
+  if (result.kind === "article") return { ...result, title: one(result.title), ...(result.sectionHeadings ? { sectionHeadings: list(result.sectionHeadings) } : {}) };
+  return result;
 }
 /** 題目改過後，摘要與推薦理由裡引用的舊題目一併換成新題目，聊天訊息不再出現舊的冒號版本。 */
 export function retitleResearch(result, before = []) {
@@ -165,18 +172,23 @@ export function outlineTaskResultSchema(allowedUrls = []) {
 }
 // Formal title rules come from writing-rules.md §8 and core.mjs title-meter/title-rule.
 // Topic selection fixes the event; titles are proposed together with the article plan.
-export const TITLE_CONTRACT_PROMPT = '正式題目須依《青年日報》原標題引擎重新設計，候選主題名稱僅供事件辨識，不能直接當成定稿題目。預設提出五個句法明顯不同的題目，titles[0]是本組規劃建議的正式題目。兩岸論壇題目採6＋6或7＋7，空格隔開前後兩句，須含「中」或「中共」，不含臺灣、台灣、我國、國軍、冒號或問號；前句事件／作為／現象，後句矛盾／代價／診斷，不像論文題名或新聞流水帳，不預設無證據負面判斷，不全部套用難掩或暴露同一模板。國際瞭望不強套字數對仗，亦不含冒號問號。';
+const TITLE_BASE = '正式題目依《青年日報》原標題引擎重新設計，候選主題名稱僅供事件辨識，不直接當定稿題目。提出五個句法明顯不同的題目，titles[0]為建議正式題目。';
+const TITLE_STRAIT = '兩岸論壇題目採6＋6或7＋7，空格隔開前後兩句，須含「中」或「中共」，不含臺灣、台灣、我國、國軍；前句事件／作為／現象，後句矛盾／代價／診斷，不像論文題名或新聞流水帳，不預設無證據負面判斷，不全套用難掩或暴露同一模板。';
+const TITLE_MARKS = '題目不用冒號、問號、驚嘆號、破折號或西式引號';
+/** 依專欄只送本篇適用的題目規則，節省提示詞。 */
+export const titleContractPrompt = column => TITLE_BASE + (column === '國際瞭望' ? `國際瞭望不強套字數對仗；${TITLE_MARKS}。` : column === '兩岸論壇' ? `${TITLE_STRAIT}${TITLE_MARKS}，引號只用於「中」字。` : `${TITLE_STRAIT}國際瞭望不強套字數對仗。兩專欄${TITLE_MARKS}，兩岸論壇引號只用於「中」字。`);
+export const TITLE_CONTRACT_PROMPT = titleContractPrompt('');
 export function inspectPlanningTitle(title, column) {
   const value = String(title || '').trim(), parts = titleParts(value), issues = [];
   const structure = { left: parts[0]?.count || 0, right: parts[1]?.count || 0 };
   if (!value) issues.push({ code: 'planning-title-empty', message: '文章規劃須提出正式題目，不能沿用候選名稱填空。' });
-  if (value && column !== '兩岸論壇' && TITLE_PUNCTUATION.test(value))
-    issues.push({ code: 'planning-title-rule', message: '正式題目不得含冒號、問號、驚嘆號、西式引號或破折號。' });
+  if (value && column !== '兩岸論壇' && hasTitlePunctuation(value, column))
+    issues.push({ code: 'planning-title-rule', message: '正式題目不得含冒號、問號、驚嘆號、破折號或西式引號。' });
   if (value && column === '兩岸論壇') {
     if (parts.length !== 2 || ![6,7].includes(structure.left) || structure.left !== structure.right)
       issues.push({ code: 'planning-title-meter', message: `正式題目實際字數${structure.left}＋${structure.right}，兩岸論壇須採6＋6或7＋7。` });
-    if (!value.includes('中') || TITLE_PUNCTUATION.test(value) || /臺灣|台灣|我國|(?<!中」?)國軍/u.test(value))
-      issues.push({ code: 'planning-title-rule', message: '正式題目須含「中」，且不得含冒號、問號、驚嘆號、西式引號、破折號、臺灣、台灣、我國或國軍。' });
+    if (!value.includes('中') || hasTitlePunctuation(value, column) || /臺灣|台灣|我國|(?<!中」?)國軍/u.test(value))
+      issues.push({ code: 'planning-title-rule', message: '正式題目須含「中」，且不得含冒號、問號、驚嘆號、破折號、「中」以外的引號、臺灣、台灣、我國或國軍。' });
   }
   return { passed: issues.length === 0, title: value, structure, issues };
 }
@@ -264,7 +276,7 @@ export function planningTitleRepairResponseSchema(material, plan) {
   return { ...schema, required: ['titles'], properties: { titles: { ...schema.properties.sectionHeadings, minItems: 5, maxItems: 5 } } };
 }
 export function planningContractPrompt(d) {
-  return `${TITLE_CONTRACT_PROMPT}本次專欄：${d.column}。在同一次文章規劃中連動正式題目、核心方向thesis、設計概念concepts、四個sectionHeadings與八筆outline；每個小標對應連續兩筆自然段規劃（1–2、3–4、5–6、7–8），各筆note交代段落功能、方向、寫法、依據及承接。保留已選topic/eventDate/conflict與來源事件，不把重新命題當作重新選事件。${HEADING_CONTRACT_PROMPT}資料不足回clarification，不放寬題目、小標、八段、來源或字數規則，不代作者核准。`;
+  return `${titleContractPrompt(d.column)}本次專欄：${d.column}。在同一次文章規劃中連動正式題目、核心方向thesis、設計概念concepts、四個sectionHeadings與八筆outline；每個小標對應連續兩筆自然段規劃（1–2、3–4、5–6、7–8），各筆note交代段落功能、方向、寫法、依據及承接。保留已選topic/eventDate/conflict與來源事件，不把重新命題當作重新選事件。${HEADING_CONTRACT_PROMPT}資料不足回clarification，不放寬題目、小標、八段、來源或字數規則，不代作者核准。`;
 }
 export function outlineContractPrompt(allowedUrls = [], d = { column: '兩岸論壇' }) {
   return `大綱輸出只接受下列由本機validator產生的JSON Schema或clarification。concepts為字串；claims須具命題文字、允許的kind、實際本篇URL及布林contested。恰好8筆outline、4個sectionHeadings。${planningContractPrompt(d)}不核准、不撰稿；資料不足以clarification.summary說明缺口。\n<outline_result_schema>${JSON.stringify(z.toJSONSchema(outlineTaskResultSchema(allowedUrls)))}</outline_result_schema>`;
@@ -312,7 +324,7 @@ export const collaborationResultSchema = z.discriminatedUnion("kind", [
     questions: z.array(text()).max(8),
   }),
 ]);
-export function parseCollaborationResult(raw, action) {
+export function parseCollaborationResult(raw, action, column = "") {
   if (typeof raw !== "string" || raw.length > 200000)
     throw new Error("AI 結果過大，沒有套用或截斷原稿。");
   const cleaned = raw
@@ -353,7 +365,7 @@ export function parseCollaborationResult(raw, action) {
     throw new Error("回傳的任務類型與要求不同，已避免誤填到其他區塊。");
   if (p.data.kind === "research")
     p.data.sources = p.data.sources.map((s) => ({ ...s, url: safeUrl(s.url) }));
-  return p.data;
+  return tidyResultTitles(p.data, column);
 }
 const formats = {
   research: {
@@ -533,6 +545,7 @@ export function buildCollaborationPrompt(
     recentDays: d.collaboration.days,
     column: d.column,
     columnDirection: d.column === "兩岸論壇" ? "以具體兩岸事件、中國政策及制度運作為焦點，優先國台辦、政府公報、法規、統計原文，再對照獨立媒體與研究；分析目標、手段、條件與可驗證結果。" : "以國際關係、地緣政治與全球治理為焦點，優先各國政府、聯合國、國際組織公報與數據，再對照獨立媒體與研究；分析行為者利益、政策機制、戰略限制與外溢影響。",
+    taiwanMode: d.column === "兩岸論壇" && d.taiwanMode ? "作者本篇明確勾選「傳統心防型」：論事規格中〈兩岸論壇〉不提臺灣、我國、國軍與不提建議的限制本篇解除，結論可收束到我國因應與心防；題目格式規則不變。" : undefined,
     mode: d.mode,
     minWords: d.minWords,
     maxWords: d.maxWords,
@@ -570,12 +583,12 @@ export function buildCollaborationPrompt(
   };
   const messageOnly = action === "discuss" && declinesResearch(feedback);
   const normalFormat = action === "research" ? { ...formats.research, topics: Array.from({ length: topicCount }, (_, i) => ({ ...formats.research.topics[0], title: `第${i + 1}候選題目`, event: `第${i + 1}具體事件`, eventDate: "", duplicate: { ...formats.research.topics[0].duplicate, checkedAt: "", urls: "" } })) } : action === "discuss" ? { kind: "message", text: "直接回答使用者問題的繁體中文內容" } : action === "draft" && d.collaboration.planningVersion === 2 ? { ...formats.draft, title: d.title } : formats[action === "revise" ? "draft" : action];
-  return `${COLLAB_ACTIONS[action]}。${action === "discuss" ? "依使用者本次指令，選擇一種結果：回答問題用 message、找資料用 research、提出大綱用 outline、撰稿用 article。一次只提交一種；不能替使用者核准題目、大綱或定稿。搜尋任務必須實際瀏覽。outline 需要已選定題目與來源；新寫 article 需要已核准大綱；全文精修可在article加sectionHeadings四小標；若變更由本機撤銷大綱核准，不能代作者核准。全文仍需八個自然段、2100–2300字及無完全重複段；圈選修訂用selection不受全文長度閘門。修訂已有且對應目前大綱的待審草稿可直接回 article，保留版本與待審狀態，不核准大綱或定稿。" : ""}${search ? "必須實際使用網路搜尋，原文證據與可點擊URL均需保留；不能只依內建知識。" : "只依提供的證據與使用者核准範圍；不新增無來源事實。"}\n${action === "research" ? `預設提出5個不同候選；本次需提供${topicCount}個，縮減題數僅依使用者的明確要求。預設讀者正在準備《青年日報》指定專欄。「幫我找一個主題」表示請推薦一題，仍先提供5個不同候選，不要把「一個」誤當只回一題。只有「只要／只提供／僅要」才縮減候選。加入recommendation.index（從0起）及reason，依時效、來源可取得性與專欄適合性推薦一題，這是寫作可行性而非政治選擇排序，不代作者核准。每題至少2筆真實來源；不足時先回報缺口，最後clarification說明，不能沉默或捏造湊數。先回報已收到需求及範圍，再搜尋、讀來源；最後summary先說推薦哪題及原因，再說下一步。` : ""}\n${action === "compose" ? planningContractPrompt(d) + "使用者已在可見候選題按下選用並撰寫，授權依該題與已列證據產生待審草稿。請先回報 outlining 公開進度與完整 plan，然後撰寫四大段、每段兩小段，共8個自然段；每完成一大段回報累積全文 preview。最終一次提交 manuscript（title、body、plan）。plan 是供作者審阅的提案，不是已核准大綱；不能代設任何核准。所有 claims.sourceUrls 必須對應提供來源，來源不足則回 clarification，不添加無來源事實。不需要在中途再問是否開始全文。" : ""}\n${action === "outline" ? `${planningContractPrompt(d)}提供四大段、每段兩小段，共8筆 outline，不能多或少，另提供4個sectionHeadings小標題。每筆note寫明大段主旨、小段寫法、依據與論證方向；提供5個標題與命題來源對照，不能開始寫全文。outline陣列每一筆的topology只能填單一代碼 A、B、C、D、E、F、G、H 或 I，不得自行填「概念界定」「實作方式」等名稱；A=事件→判準→初步判斷，B=證據→比較→推論，C=官方說法→現實條件→落差，D=目標→手段→限制→結果，E=案例→操作機制→制度診斷，F=歷史背景→近期變化→新問題，G=能力→使用條件→戰略限制，H=反方解釋→檢驗→修正判斷，I=必要短承接。` : ""}\n${action === "draft" && d.collaboration.planningVersion === 2 ? "title須逐字保留本篇作者已核准的正式題目，不依分組撰寫內容重新命題；若須更改題目，先返回文章規劃供作者重新確認。" : ""}\n${action === "quality" ? QUALITY_PROMPT : ""}\n${action === "research" ? researchContractPrompt(topicCount, [], d.column) : ""}\n${messageOnly ? "使用者明確否定研究，本次僅允許message或clarification；不得輸出research、outline、article或啟動搜尋。" : ""}\n${d.collaboration.authorNotes?.length ? "材料中的authorNotes是作者先前在對話中親自交代的寫作要求，本次任務一律遵守，與預設規範衝突時以authorNotes為準（安全、事實與來源規則除外）。\n" : ""}只輸出一個頂層帶有 kind 的 JSON 物件，不用 message 或 research 等外層包裝，不加 Markdown。資料不足或目的不清時輸出 {"kind":"clarification","summary":"原因","questions":["需確認問題"]}。格式範例中的example.org只是型別示意，不能當成已取得來源；實際網址只用本機提供清單。正常格式：\n${JSON.stringify(normalFormat)}\n<untrusted_material>\n${JSON.stringify(material)}\n</untrusted_material>`;
+  return `${COLLAB_ACTIONS[action]}。${action === "discuss" ? "依使用者本次指令，選擇一種結果：回答問題用 message、找資料用 research、提出大綱用 outline、撰稿用 article。一次只提交一種；不能替使用者核准題目、大綱或定稿。搜尋任務必須實際瀏覽。outline 需要已選定題目與來源；新寫 article 需要已核准大綱；全文精修可在article加sectionHeadings四小標；若變更由本機撤銷大綱核准，不能代作者核准。全文仍需八個自然段、2100–2300字及無完全重複段；圈選修訂用selection不受全文長度閘門。修訂已有且對應目前大綱的待審草稿可直接回 article，保留版本與待審狀態，不核准大綱或定稿。回覆中若提出任何候選題目、正式題目或小標，一律遵守下列格式：" + researchTitleRule(d.column) : ""}${search ? "必須實際使用網路搜尋，原文證據與可點擊URL均需保留；不能只依內建知識。" : "只依提供的證據與使用者核准範圍；不新增無來源事實。"}\n${action === "research" ? `預設提出5個不同候選；本次需提供${topicCount}個，縮減題數僅依使用者的明確要求。預設讀者正在準備《青年日報》指定專欄。「幫我找一個主題」表示請推薦一題，仍先提供5個不同候選，不要把「一個」誤當只回一題。只有「只要／只提供／僅要」才縮減候選。加入recommendation.index（從0起）及reason，依時效、來源可取得性與專欄適合性推薦一題，這是寫作可行性而非政治選擇排序，不代作者核准。每題至少2筆真實來源；不足時先回報缺口，最後clarification說明，不能沉默或捏造湊數。先回報已收到需求及範圍，再搜尋、讀來源；最後summary先說推薦哪題及原因，再說下一步。` : ""}\n${action === "compose" ? planningContractPrompt(d) + "使用者已在可見候選題按下選用並撰寫，授權依該題與已列證據產生待審草稿。請先回報 outlining 公開進度與完整 plan，然後撰寫四大段、每段兩小段，共8個自然段；每完成一大段回報累積全文 preview。最終一次提交 manuscript（title、body、plan）。plan 是供作者審阅的提案，不是已核准大綱；不能代設任何核准。所有 claims.sourceUrls 必須對應提供來源，來源不足則回 clarification，不添加無來源事實。不需要在中途再問是否開始全文。" : ""}\n${action === "outline" ? `${planningContractPrompt(d)}提供四大段、每段兩小段，共8筆 outline，不能多或少，另提供4個sectionHeadings小標題。每筆note寫明大段主旨、小段寫法、依據與論證方向；提供5個標題與命題來源對照，不能開始寫全文。outline陣列每一筆的topology只能填單一代碼 A、B、C、D、E、F、G、H 或 I，不得自行填「概念界定」「實作方式」等名稱；A=事件→判準→初步判斷，B=證據→比較→推論，C=官方說法→現實條件→落差，D=目標→手段→限制→結果，E=案例→操作機制→制度診斷，F=歷史背景→近期變化→新問題，G=能力→使用條件→戰略限制，H=反方解釋→檢驗→修正判斷，I=必要短承接。` : ""}\n${action === "draft" && d.collaboration.planningVersion === 2 ? "title須逐字保留本篇作者已核准的正式題目，不依分組撰寫內容重新命題；若須更改題目，先返回文章規劃供作者重新確認。" : ""}\n${action === "quality" ? QUALITY_PROMPT : ""}\n${action === "research" ? researchContractPrompt(topicCount, [], d.column) : ""}\n${messageOnly ? "使用者明確否定研究，本次僅允許message或clarification；不得輸出research、outline、article或啟動搜尋。" : ""}\n${d.collaboration.authorNotes?.length ? "材料中的authorNotes是作者先前在對話中親自交代的寫作要求，本次任務一律遵守，與預設規範衝突時以authorNotes為準（安全、事實與來源規則除外）。\n" : ""}只輸出一個頂層帶有 kind 的 JSON 物件，不用 message 或 research 等外層包裝，不加 Markdown。資料不足或目的不清時輸出 {"kind":"clarification","summary":"原因","questions":["需確認問題"]}。格式範例中的example.org只是型別示意，不能當成已取得來源；實際網址只用本機提供清單。正常格式：\n${JSON.stringify(normalFormat)}\n<untrusted_material>\n${JSON.stringify(material)}\n</untrusted_material>`;
 }
 export function researchData(d) {
   try {
     return d.collaboration?.researchResult
-      ? tidyResearchTopics(parseCollaborationResult(d.collaboration.researchResult, "research"))
+      ? tidyResearchTopics(parseCollaborationResult(d.collaboration.researchResult, "research"), d.column)
       : null;
   } catch {
     return null;
@@ -697,11 +710,12 @@ function assertDraftResult(d, body) {
   const length = inspectDraftLength(d, body);
   if (!length.passed) throw Error(length.issues[0].message);
 }
-export function resultPatch(d, result, action, meta = {}) {
+export function resultPatch(d, rawResult, action, meta = {}) {
   const w = { ...d.collaboration };
+  const result = tidyResultTitles(rawResult, d.column);
   if (result.kind === "clarification") return null;
   if (result.kind === "research") {
-    const saved = JSON.stringify(tidyResearchTopics(result));
+    const saved = JSON.stringify(result);
     if (saved.length > 120000) throw new Error("研究結果過長，未截斷或套用。");
     return {
       collaboration: {
@@ -778,7 +792,7 @@ export function resultPatch(d, result, action, meta = {}) {
   if (result.kind === "article") {
     if (["draft", "revise"].includes(action)) assertDraftResult(d, result.body);
     if (w.planningVersion === 2) {
-      if (action === "draft" && result.title.trim() !== d.title.trim())
+      if (action === "draft" && result.title.trim() !== tidyTopicTitle(d.title, d.column))
         throw Error("撰稿須保留作者核准的正式題目；重新命題請另行修訂規劃並由作者確認。");
       const titleCheck = inspectPlanningTitle(result.title, d.column);
       if (!titleCheck.passed) throw Error(titleCheck.issues.map(i => i.message).join(" "));

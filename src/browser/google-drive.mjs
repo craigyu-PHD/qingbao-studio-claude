@@ -74,9 +74,11 @@ async function folderId() {
 export const ensureDriveFolders = folderId;
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-/** Markdown（# 標題、## 小標、段落）轉成 Google 文件可匯入的 HTML。 */
+// 段落內只轉換本站匯出會用到的兩種行內格式：**粗體**與[文字](https 連結)。
+const inline = s => esc(s).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>');
+/** Markdown（# 標題、## 小標、段落、---、參考來源連結）轉成 Google 文件可匯入的 HTML。 */
 export function markdownToHtml(md) {
-  const body = md.trim().split(/\n{2,}/).map(b => { const m = /^(#{1,3})\s+(.*)$/.exec(b.trim()); return m ? `<h${m[1].length}>${esc(m[2])}</h${m[1].length}>` : `<p>${esc(b.trim()).replace(/\n/g, "<br>")}</p>`; }).join("\n");
+  const body = md.trim().split(/\n{2,}/).map(b => { const t = b.trim(), m = /^(#{1,3})\s+(.*)$/.exec(t); return t === "---" ? "<hr>" : m ? `<h${m[1].length}>${esc(m[2])}</h${m[1].length}>` : `<p>${inline(t).replace(/\n/g, "<br>")}</p>`; }).join("\n");
   return `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`;
 }
 const taipeiDate = (at = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(at);
