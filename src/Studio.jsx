@@ -420,12 +420,21 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     if (!feed) return;
     const follow = () => { if (followFeed.current) feed.scrollTop = feed.scrollHeight; };
     const ro = new ResizeObserver(follow);
+    // 對話框本身變矮（任務中輸入區多出狀態列、停止鍵、復原卡）也要跟到底，否則工作卡片下半部會被擠出視窗。
+    ro.observe(feed);
     for (const child of feed.children) ro.observe(child);
     const mo = new MutationObserver(() => { for (const child of feed.children) ro.observe(child); follow(); });
     mo.observe(feed, { childList: true });
     follow();
     return () => { ro.disconnect(); mo.disconnect(); };
   }, [copilotOpen, mobileView]);
+  // 新任務開始時一定跟到底，讓工作卡片完整出現；之後使用者往上捲才停止跟隨。
+  useEffect(() => {
+    if (!task?.id) return;
+    followFeed.current = true;
+    const feed = feedRef.current;
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  }, [task?.id]);
   const stageDoc = useRef(null);
   useEffect(() => {
     // AI 開始做哪一步，畫面就跟到哪一步；換稿件時回到該稿件目前該做的步驟。使用者自己切換的步驟不會被拉走。
@@ -832,7 +841,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <button key={label} type="button" className="dk-step" aria-current={stage === i ? "step" : undefined}
               data-state={stageDone[i] ? "done" : "wait"} data-busy={stageBusy === i} disabled={!!stageLock[i]}
               title={stageLock[i] || `第 ${i + 1} 步：${label}${stageDone[i] ? "（已完成）" : ""}`} onClick={() => setStage(i)}>
-              <i>{i + 1}</i><span>{label}</span>{stageDone[i] && <em><Check size={10} strokeWidth={3.5}/></em>}
+              <i aria-hidden="true">{stageDone[i] && stage !== i ? <Check size={15} strokeWidth={3}/> : i + 1}</i><span>{label}</span>
             </button>
           ))}
         </nav>

@@ -27,8 +27,12 @@ export function createClaudeSearch(providers) {
     const focus = quality
       ? `請查證這篇稿件涉及的事件與事實：主題「${material.topic || ""}」、題目「${material.title || ""}」、爭點「${material.conflict || ""}」。`
       : `請為《青年日報》〈${material.column || "國際瞭望"}〉專欄找近 ${days} 天（截至 ${material.today || "今天"}）值得評論的新聞事件。${material.goal ? `作者需求：${material.goal}。` : ""}${material.feedback ? `作者補充：${material.feedback}。` : ""}${material.column === "兩岸論壇" ? "範圍以兩岸關係、中共政策、臺海安全與相關制度為主。" : "範圍以國際政治、區域安全與地緣戰略為主。"}`;
-    const uses = quality ? 6 : 15;
-    const prompt = `${focus}\n用 web_search 搜尋（本次最多 ${uses} 次，請每次換不同關鍵詞、一次涵蓋多個事件），盡量找出 12 篇以上不同事件、可信媒體或官方的近期報導（中英文來源皆可，可用英文關鍵詞如：${query}）。搜尋完成或次數用完後，直接用繁體中文條列每個事件一句話摘要與日期。不要編造網址；不要提及搜尋次數、工具限制或額度。`;
+    const outline = task.action === "outline";
+    const uses = outline || quality ? 6 : 15;
+    // 大綱階段：作者已選定事件，系統自己補足寫作證據（官方文件、數據、第三方資料），不再回頭問作者。
+    const prompt = outline
+      ? `作者已選定《青年日報》〈${material.column || "兩岸論壇"}〉的評論事件，正在擬大綱。請替這個事件補足寫作證據：事件「${material.topic || ""}」、日期「${material.eventDate || "未知"}」、切角「${material.conflict || ""}」。\n用 web_search 搜尋（本次最多 ${uses} 次，每次換不同關鍵詞，中英文皆可），優先找：中共官方文件、法規、領導人或部會講話；國家統計局等官方數據；國際組織、外國政府或研究機構的資料；可信媒體的後續報導與分析。\n搜尋完成後，用繁體中文條列 8 到 15 條可直接寫進評論的事實或數據，每條一句、附日期與出處網址（網址只能用搜尋結果中實際出現的）。不要編造；不要提及搜尋次數、工具限制或額度。`
+      : `${focus}\n用 web_search 搜尋（本次最多 ${uses} 次，請每次換不同關鍵詞、一次涵蓋多個事件），盡量找出 12 篇以上不同事件、可信媒體或官方的近期報導（中英文來源皆可，可用英文關鍵詞如：${query}）。搜尋完成或次數用完後，直接用繁體中文條列每個事件一句話摘要與日期。不要編造網址；不要提及搜尋次數、工具限制或額度。`;
     let result;
     try {
       result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: uses }], { signal, maxOutputTokens: 8000, effort });

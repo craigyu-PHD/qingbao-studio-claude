@@ -710,6 +710,7 @@ function assertDraftResult(d, body) {
   const length = inspectDraftLength(d, body);
   if (!length.passed) throw Error(length.issues[0].message);
 }
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
 export function resultPatch(d, rawResult, action, meta = {}) {
   const w = { ...d.collaboration };
   const result = tidyResultTitles(rawResult, d.column);
@@ -730,8 +731,17 @@ export function resultPatch(d, rawResult, action, meta = {}) {
     };
   }
   if (result.kind === "outline") {
-    validatePlanningResult(d, result);
+    // 大綱命題引用到系統自動補充的來源時，先把那幾筆加進本篇來源清單，再驗證與對應。
     const normalize = (u) => safeUrl(u).replace(/\/$/, "");
+    const known = new Set(d.sources.map((s) => normalize(s.url)));
+    const cited = [...new Set(result.claims.flatMap((c) => c.sourceUrls).map(normalize))].filter((u) => u && !known.has(u));
+    const added = cited.map((u) => (meta.citations || []).find((c) => normalize(c.url) === u)).filter(Boolean)
+      .map((c) => ({ ...makeSource(), title: String(c.title || c.url).slice(0, 500), url: safeUrl(c.url), publisher: hostOf(c.url), tier: "4", excerpt: "大綱階段系統自動補充的網路搜尋來源；尚未逐篇閱讀原文，請核對。" }));
+    // 系統補充來源不是作者改題：原本已核准的主題，加入來源後維持核准。
+    const topicKept = added.length && w.topicApproved && w.topicApproved === topicSignature(d);
+    if (added.length) d = { ...d, sources: [...d.sources, ...added] };
+    if (topicKept) w.topicApproved = topicSignature(d);
+    validatePlanningResult(d, result);
     return {
       title: result.titles[0].trim(),
       thesis: result.thesis,
@@ -750,6 +760,7 @@ export function resultPatch(d, rawResult, action, meta = {}) {
           .filter(Boolean),
       })),
       outline: result.outline.map((p) => ({ ...p, id: uid() })),
+      ...(added.length ? { sources: d.sources } : {}),
       collaboration: {
         ...w,
         planningVersion: 2,

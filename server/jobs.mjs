@@ -10,7 +10,7 @@ const delay = (ms, _value, { signal } = {}) => new Promise((resolve, reject) => 
 const utf8Bytes = text => new TextEncoder().encode(text).length;
 import { callWorkspaceTool, readWorkspace, WorkspaceError } from "./workspace.mjs";
 import { parseCollaborationResult, researchContractPrompt, outlineContractPrompt, outlineTaskResultSchema, qualityContractPrompt, qualityTaskResultSchema, collaborationResultSchema, AUTHOR, planningContractPrompt, inspectPlanningTitle, parsePlanningTitleRepair, parsePlanningHeadingRepair, planningHeadingRepairResponseSchema, planningTitleRepairResponseSchema, validatePlanningResult, tidyTopicTitle, researchTitleRule, tidyResearchTopics, retitleResearch } from "../src/lib/collaboration.mjs";
-import { paragraphs } from "../src/lib/core.mjs";
+import { paragraphs, safeUrl } from "../src/lib/core.mjs";
 import { articleSignature } from "../src/lib/workflow-state.mjs";
 import { normalizeDraftSection, countDraftCharacters, sectionLengthRange, inspectDraftLength, inspectSectionHeadings, HEADING_CONTRACT_PROMPT } from "../src/lib/writing-contract.mjs";
 import { PROVIDERS, ProviderError, generate, providerCredentialId } from "./providers.mjs";
@@ -140,8 +140,9 @@ function abortable(promise, signal) {
 }
 
 export class JobRunner {
-  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, duplicateCheckImpl, duplicateCheckEnabled, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false } = {}) {
+  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, duplicateCheckImpl, duplicateCheckEnabled, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false, outlineEvidence = false } = {}) {
     this.polishEnabled = polishDraft;
+    this.outlineEvidenceEnabled = outlineEvidence; // 大綱前由系統自己補搜尋證據，不回頭問作者
     this.db = db;
     this.providers = providers;
     this.fetchImpl = fetchImpl;
@@ -358,7 +359,9 @@ export class JobRunner {
   }
   async submit(job, result, output) {
     this.assertCurrent(job);
-    const citations = output?.sources || [];
+    // 大綱自動補充的來源一併送回，命題實際引用到的會加進本篇來源清單。
+    const evidence = job.action === "outline" ? (job.outlineEvidence?.sources || []).map(x => ({ title: x.title || x.url, url: x.url })) : [];
+    const citations = [...(output?.sources || []), ...evidence].slice(0, 100);
     await callWorkspaceTool(this.db, OWNER, "qingbao_submit_result", { taskId: job.taskId, resultJson: JSON.stringify(result), searched: !!output?.searched, citations, model: output?.model || "未提供" }, { originalSources: output?.originalSources || [], provider: output?.provider });
     job.status = "complete"; job.stage = "complete"; job.error = null; job.runtime = { state: "complete", lastActivityAt: now(), reason: null }; job.nextAttemptAt = null; this.save(job);
   }
@@ -390,13 +393,25 @@ export class JobRunner {
     if (action === "draft") return this.draft(job, task, signal);
     if (action === "research") return this.research(job, task, signal);
     if (action === "quality") return this.quality(job, task, signal);
-    const allowedUrls = action === "outline" ? (taskMaterial(task).sources || []).map(s => s.url) : [];
-    let output = action === "outline" && job.outlineCandidate ? job.outlineCandidate.output : action === "outline" && job.outlineFormatCandidate ? job.outlineFormatCandidate.output : await this.model(job, prompts(task, action, `${action === "outline" ? outlineContractPrompt(allowedUrls, taskMaterial(task)) : ""}\n請只輸出符合任務格式的 JSON。`, action === "outline" ? "請只輸出符合上述型別與規則的 outline JSON；保留所有本篇來源URL，不開始正文、不代作者核准。" : undefined), false, signal);
+    if (action === "outline" && !job.outlineCandidate && !job.outlineFormatCandidate && !(await this.outlineEvidence(job, task, signal))) return;
+    const allowedUrls = action === "outline" ? this.outlineUrls(job, task) : [];
+    let output = action === "outline" && job.outlineCandidate ? job.outlineCandidate.output : action === "outline" && job.outlineFormatCandidate ? job.outlineFormatCandidate.output : await this.model(job, prompts(task, action, `${action === "outline" ? outlineContractPrompt(allowedUrls, taskMaterial(task)) + this.outlineEvidencePrompt(job) : ""}\n請只輸出符合任務格式的 JSON。`, action === "outline" ? "請只輸出符合上述型別與規則的 outline JSON；保留所有本篇來源URL，不開始正文、不代作者核准。" : undefined), false, signal);
     if (!output) return;
     let result;
     if (action === "outline" && !job.outlineCandidate) {
-      const parsed = await this.repairOutlineFormat(job, task, output, signal);
+      let parsed = await this.repairOutlineFormat(job, task, output, signal);
       if (!parsed) return;
+      // 補足證據後模型仍回頭要作者補資料：系統自己再擬一次，不把補文獻的工作丟回對話。
+      if (parsed.result.kind === "clarification" && this.outlineEvidenceEnabled && !job.outlineClarifyRetried) {
+        job.outlineClarifyRetried = true; await this.save(job);
+        await this.progress(job, "outlining", "模型想請作者補資料；系統改以已補足的證據直接重擬大綱，不需要作者提供文獻。");
+        const insist = `\n上一輪你回了clarification（${JSON.stringify(String([parsed.result.summary, ...(parsed.result.questions || [])].join("；")).slice(0, 400))}）。作者不提供文獻，這一輪不得再回clarification：用現有來源與補充證據完成outline，缺口寫成「限定」命題或concerns。`;
+        const retried = await this.model(job, prompts(task, action, `${outlineContractPrompt(allowedUrls, taskMaterial(task))}${this.outlineEvidencePrompt(job)}${insist}\n請只輸出符合任務格式的 JSON。`, `請只輸出outline JSON，不得回clarification。${insist}`), false, signal);
+        if (!retried) return;
+        await this.assertCurrent(job);
+        parsed = await this.repairOutlineFormat(job, task, retried, signal);
+        if (!parsed) return;
+      }
       result = parsed.result; output = parsed.output;
     } else result = action === "outline" ? job.outlineCandidate.result : await this.parseOutput(job, output.text, action, collaborationResultSchema);
     if (action === "outline" && result.kind === "outline" && (!Array.isArray(result.sectionHeadings) || result.sectionHeadings.length !== 4 || result.sectionHeadings.some(x => typeof x !== "string" || !x.trim()))) throw Error("大綱缺少四個大段標題；未回填，請續跑重試。");
@@ -413,7 +428,7 @@ export class JobRunner {
     await this.submit(job, result, output);
   }
   async repairOutlineFormat(job, task, output, signal) {
-    const material = taskMaterial(task), allowedUrls = (material.sources || []).map(source => source.url);
+    const material = taskMaterial(task), allowedUrls = this.outlineUrls(job, task);
     while (true) {
       await this.assertCurrent(job);
       try {
@@ -433,7 +448,7 @@ export class JobRunner {
         job.runtime = { state: "repairing", attempt: 1, lastActivityAt: now(), reason: summary };
         await this.save(job); await this.progress(job, "outlining", summary);
         const extra = `初始大綱格式修復：只修JSON語法、缺漏欄位與不符合型別或允許值的欄位，保留全部已有效的題目、命題文字、來源URL與八段note，不重選事件、不改原方向、不開始正文、不代作者核准。不得補造事實或來源，不得把未知主張分類一律填成事實；依原材料判斷，資料不足回合法clarification。不得截斷材料、刪除命題或段落湊格式。本機不會替模型填claims.kind等值。只回完整符合原任務的outline JSON或clarification；claims.kind僅能事實/推論/背景/比較/限定/反例/結果，contested須布林，concepts須字串，claims具text/sourceUrls；恰好四小標及八段outline。實測欄位診斷：${JSON.stringify(job.validationFailure.issues)}。\n<untrusted_outline_response>${output.text}</untrusted_outline_response>${job.outlineFormatCandidate.originalOutput.text !== output.text ? `\n<untrusted_outline_original_response>${job.outlineFormatCandidate.originalOutput.text}</untrusted_outline_original_response>` : ""}`;
-        const repairPrompts = prompts(task, "outline", `${outlineContractPrompt(allowedUrls, material)}\n${extra}`, extra);
+        const repairPrompts = prompts(task, "outline", `${outlineContractPrompt(allowedUrls, material)}${this.outlineEvidencePrompt(job)}\n${extra}`, extra);
         // planningContractPrompt already contains this exact heading rule; preserve every material/response value.
         repairPrompts.compact = repairPrompts.compact.replace(`${HEADING_CONTRACT_PROMPT}\n${planningContractPrompt(material)}`, planningContractPrompt(material));
         const repaired = await this.model(job, repairPrompts, false, signal, { timeoutMs: 30000 });
@@ -497,9 +512,42 @@ export class JobRunner {
         if (error.sectionHeadings) result = { ...result, sectionHeadings: error.sectionHeadings };
       }
     }
-    validatePlanningResult(material, result);
+    // 系統自動補充的證據來源在回填時才併入本篇，驗證時先一併視為可引用來源。
+    const evidence = (job.outlineEvidence?.sources || []).map(x => ({ url: x.url, status: "pending" }));
+    validatePlanningResult({ ...material, sources: [...(material.sources || []), ...evidence] }, result);
     job.outlineCandidate = null; job.validationFailure = null; await this.save(job);
     return result;
+  }
+  /** 大綱階段允許引用的網址：本篇已選來源＋系統自動補充的來源。 */
+  outlineUrls(job, task) {
+    return [...new Set([...(taskMaterial(task).sources || []).map(x => x.url), ...(job.outlineEvidence?.sources || []).map(x => x.url)])];
+  }
+  /** 作者選題後，系統先自己補足大綱證據（官方文件、數據、第三方資料）；失敗不擋大綱，改用已選來源。回傳 false 表示任務已被停止。 */
+  async outlineEvidence(job, task, signal) {
+    if (!this.outlineEvidenceEnabled || !this.publicSearchImpl || job.outlineEvidence) return true;
+    await this.progress(job, "searching", "正在替大綱補足證據：搜尋官方文件、數據與後續報導（最多 6 次搜尋）…");
+    try {
+      const found = await this.publicSearchImpl(task, { fetchImpl: this.fetchImpl, signal, cooldowns: {} });
+      const known = new Set((taskMaterial(task).sources || []).map(x => safeUrl(x.url)));
+      const sources = (found?.sources || []).filter(x => safeUrl(x.url) && !known.has(safeUrl(x.url))).slice(0, 15)
+        .map(x => ({ title: String(x.title || x.url).slice(0, 300), url: safeUrl(x.url), publisher: String(x.publisher || "").slice(0, 100), date: String(x.date || "").slice(0, 30) }));
+      let summary = "";
+      try { summary = JSON.parse(found.text).summary || ""; } catch { summary = String(found?.text || ""); }
+      job.outlineEvidence = { sources, summary: String(summary).slice(0, 8000) };
+      await this.assertCurrent(job); await this.save(job);
+      await this.progress(job, "sources", `已補足 ${sources.length} 筆新來源與事實摘要，正在依證據擬大綱…`, { sources: sources.slice(0, 10) });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      job.outlineEvidence = { sources: [], summary: "", error: String(error.message || error).slice(0, 300) };
+      await this.save(job);
+      await this.progress(job, "sources", `補充搜尋未完成（${job.outlineEvidence.error}），先以已選來源擬大綱。`);
+    }
+    return true;
+  }
+  outlineEvidencePrompt(job) {
+    if (!this.outlineEvidenceEnabled) return "";
+    const ev = job.outlineEvidence || { sources: [], summary: "" };
+    return `\n<outline_evidence>系統在大綱階段自動補充的搜尋結果（標題與網址，尚未逐篇讀原文）與事實摘要，可用來支持claims；claims.sourceUrls只能用本篇來源或下列網址。${JSON.stringify(ev.sources.map(x => ({ title: x.title, url: x.url, date: x.date })))}\n摘要：${ev.summary}</outline_evidence>\n證據由系統自動補足，作者不需要再提供文獻：不要回clarification要求作者補資料、補文獻或確認；以現有證據可支持的範圍完成大綱，證據不足處改用「限定」類命題或寫進concerns標明待查。只有選定事件本身完全無法辨識時才回clarification。`;
   }
   async grounding(job, task, signal) {
     if (job.grounding && (this.mockSearch || validPublicSearch(job.grounding))) return job.grounding;
