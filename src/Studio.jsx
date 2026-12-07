@@ -49,6 +49,8 @@ import {
   Feather,
   ListChecks,
   ArrowRight,
+  Trash2,
+  BookmarkCheck,
 } from "lucide-react";
 import AppearanceMenu, { useAppearance, FONTS } from "./components/AppearanceMenu.jsx";
 import {
@@ -327,7 +329,10 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     [revisionText, setRevisionText] = useState(""),
     [stage, setStage] = useState(0),
     [mobileView, setMobileView] = useState("stage"),
-    [copilotOpen, setCopilotOpen] = useState(() => { try { return localStorage.getItem("qingbao-copilot-v2") === "open"; } catch { return false; } }),
+    [copilotOpen, setCopilotOpen] = useState(() => { try { return localStorage.getItem("qingbao-copilot-v3") !== "closed"; } catch { return true; } }),
+    [askMode, setAskMode] = useState("task"),
+    [copilotW, setCopilotW] = useState(() => { try { const n = Number(localStorage.getItem("qingbao-copilot-w-v1")); return n >= 300 && n <= 900 ? n : 0; } catch { return 0; } }),
+    [authorNotes, setAuthorNotes] = useState(() => { try { const v = JSON.parse(localStorage.getItem("qingbao-author-notes-v1") || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string").slice(-12) : []; } catch { return []; } }),
     [polishText, setPolishText] = useState(""),
     [fontScale, setFontScale] = useState(() => {
       try {
@@ -343,7 +348,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const [cheer, setCheer] = useState("");
   // 舊流程以「目前面板」切換焦點；新版改成切換步驟。
   const setActivePanel = id => { if (id === "outline") setStage(1); else if (id === "editor") setStage(2); };
-  useEffect(() => { try { localStorage.setItem("qingbao-copilot-v2", copilotOpen ? "open" : "closed"); } catch {} }, [copilotOpen]);
+  useEffect(() => { try { localStorage.setItem("qingbao-copilot-v3", copilotOpen ? "open" : "closed"); } catch {} }, [copilotOpen]);
+  useEffect(() => { try { copilotW ? localStorage.setItem("qingbao-copilot-w-v1", String(copilotW)) : localStorage.removeItem("qingbao-copilot-w-v1"); } catch {} }, [copilotW]);
+  useEffect(() => { try { localStorage.setItem("qingbao-author-notes-v1", JSON.stringify(authorNotes)); } catch {} }, [authorNotes]);
   const [topCollapsed, setTopCollapsed] = useState(() => { try { return localStorage.getItem("qingbao-top-collapsed-v1") === "1"; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem("qingbao-top-collapsed-v1", topCollapsed ? "1" : "0"); } catch {} }, [topCollapsed]);
   useGuestQuotaRefresh({ guest, ready: state.ready, identityId: identity?.id, job: state.job, refreshSession, onError: setNotice });
@@ -394,14 +401,18 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     setActivePanel(null);
     followFeed.current = true;
   }, [d.id]);
+  // 對話自動捲到底：等版面真的長高之後才捲（ResizeObserver），新訊息與工作卡片不會被截在視窗外。
   useEffect(() => {
-    if (followFeed.current && feedRef.current)
-      feedRef.current.scrollTop = feedRef.current.scrollHeight;
-  }, [events.at(-1)?.id]);
-  useEffect(() => {
-    if (!browserMode || !task) return;
-    return subscribeLive(() => { if (followFeed.current && feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight; });
-  }, [task?.id]);
+    const feed = feedRef.current;
+    if (!feed) return;
+    const follow = () => { if (followFeed.current) feed.scrollTop = feed.scrollHeight; };
+    const ro = new ResizeObserver(follow);
+    for (const child of feed.children) ro.observe(child);
+    const mo = new MutationObserver(() => { for (const child of feed.children) ro.observe(child); follow(); });
+    mo.observe(feed, { childList: true });
+    follow();
+    return () => { ro.disconnect(); mo.disconnect(); };
+  }, [copilotOpen, mobileView]);
   const stageDoc = useRef(null);
   useEffect(() => {
     // AI 開始做哪一步，畫面就跟到哪一步；換稿件時回到該稿件目前該做的步驟。使用者自己切換的步驟不會被拉走。
@@ -714,6 +725,54 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     setStage(2);
     await state.runTask("revise", `請依作者指紋與論事規格清除下列 AI 用語與版面問題，其餘內容、事實、來源與段落任務不變，修改後自行依七道門檻複查：${lintSummary(lint)}`);
   });
+  // ===== 單一入口：右側輸入框依目前步驟把話交給對的任務 =====
+  // 只記指示語氣的句子（「題目不要有冒號」「以後都用全形空格」）；問句不記。
+  const NOTE_HINT = /(不要|不得|不能|不可|別再|避免|一定要|必須|務必|以後|之後都|每次|一律|規定)/;
+  const NOTE_QUESTION = /[？?]\s*$|嗎|什麼|怎麼|為什麼|如何|是否|能不能|可不可以/;
+  const syncNotes = notes => { if (JSON.stringify(notes) !== JSON.stringify(d.collaboration?.authorNotes || [])) pw({ authorNotes: notes }); };
+  useEffect(() => { if (!task && state.ready && canEdit) syncNotes(authorNotes); }, [d.id, authorNotes, !!task, state.ready]);
+  const composeAction = askMode === "ask" ? "discuss" : stage === 0 ? "research" : stage === 1 ? (flow.selected ? "outline" : "discuss") : hasBody ? "revise" : "discuss";
+  const composeHint = {
+    research: "寫下想評論的方向或貼上新聞連結，小青會查近期新聞、提出 5 個候選主題（留白直接送出也可以）",
+    outline: "說說大綱想怎麼改，例如：第二大段改談成本與限制",
+    revise: "說說全文想怎麼改，例如：第三段數據太多，改寫對我國的影響",
+    discuss: "想問什麼直接問；這不會啟動搜尋或改稿",
+  }[composeAction];
+  const sendCommand = () => {
+    const text = command.trim();
+    if (task || busy || !canEdit) return;
+    if (!text && composeAction !== "research") return;
+    if (text && text.length <= 300 && NOTE_HINT.test(text) && !NOTE_QUESTION.test(text) && !authorNotes.includes(text)) {
+      const next = [...authorNotes, text].slice(-12);
+      setAuthorNotes(next); syncNotes(next);
+    }
+    if (composeAction === "outline") return rewritePlan(`作者要求：${text}\n請依此調整題目、文章方向、四個小標與八段規劃；系統比對命題及原文來源，完成後交由作者修改並核准。`);
+    return run(composeAction, text);
+  };
+  const discardDraft = () => setConfirm({
+    title: "放棄這篇，開一篇新稿",
+    message: (task ? "會先停止小青正在做的工作。" : "") + "目前這篇會留在「切換稿件」清單裡，之後想找回來仍可打開，也可以在清單裡刪除。",
+    label: "放棄並開新稿",
+    onConfirm: async () => { if (task) await state.cancelTask(); await clearWorkspace(); },
+  });
+  // 可拖曳的分欄：拖中間的把手調整右側「問小青」寬度；方向鍵微調、雙擊還原。
+  const bodyRef = useRef(null);
+  const clampW = w => { const total = bodyRef.current?.clientWidth || 1200; return Math.round(Math.max(300, Math.min(w, Math.min(900, total - 420)))); };
+  const startResize = e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget, right = bodyRef.current.getBoundingClientRect().right;
+    el.setPointerCapture(e.pointerId);
+    const move = ev => setCopilotW(clampW(right - ev.clientX - 14));
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  };
+  const keyResize = e => {
+    const cur = copilotW || bodyRef.current?.querySelector(".dk-copilot")?.getBoundingClientRect().width || 400;
+    if (e.key === "ArrowLeft") { e.preventDefault(); setCopilotW(clampW(cur + 24)); }
+    if (e.key === "ArrowRight") { e.preventDefault(); setCopilotW(clampW(cur - 24)); }
+    if (e.key === "Home" || e.key === "Enter") { e.preventDefault(); setCopilotW(0); }
+  };
   const stopTask = async () => {
     setStopBusy(true); setNotice("");
     try { await state.cancelTask(); } catch (e) { setNotice(e.message); }
@@ -779,6 +838,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         <header className="dk-bar">
           <div className="dk-title"><h1 data-n={`0${stage + 1}`}>{stageInfo[stage][0]}</h1><p>{stageInfo[stage][1]}</p></div>
           {stage !== 0 && <div className="dk-doc" title={d.title || d.topic || ""}><small>〈{d.column}〉</small><b>{d.title || d.topic || "未命名稿件"}</b></div>}
+          {(hasPlanArea || !!research?.topics?.length || !!task) && <button type="button" className="dk-btn quiet dk-discard" disabled={busy || !state.ready || state.saveState === "blocked"} onClick={discardDraft} title="不想要這篇了：停止工作並開一篇新稿（原稿留在稿件清單）"><Trash2 size={15}/><span>放棄這篇</span></button>}
           <fieldset className="dk-scope" hidden={stage !== 0} disabled={!canEdit || busy} aria-label="本篇研究範圍">
             <div className="dk-seg" role="group" aria-label="選擇專欄">
               {["兩岸論壇", "國際瞭望"].map(c => <button key={c} type="button" aria-pressed={d.column === c} title={c === "兩岸論壇" ? "兩岸事件・政策與制度分析" : "國際關係・戰略與全球治理"} onClick={() => d.column !== c && patch({ column: c })}>{c}</button>)}
@@ -790,7 +850,6 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
             <button type="button" title="查看任務狀態" onClick={() => setModal("task-status")}>{!connected && !task ? "尚未連上 Claude" : statusText}</button>
             {task && <time>{presentation.elapsedSeconds ?? 0} 秒</time>}
             {task && !currentJob && activeDelivery?.status === "failed" && <button type="button" className="dk-btn" onClick={() => act(state.retryDelivery)}>重試</button>}
-            {task && <button type="button" className="dk-stop" title={stopBusy ? "正在停止任務" : presentation.active ? "停止本次任務" : "結束此任務"} aria-label="停止本次任務" disabled={stopBusy || !presentation.canStop} onClick={stopTask}><Square size={11} fill="currentColor"/></button>}
           </div>
           <div className="dk-bar-actions">
             <button type="button" className="dk-askbtn" aria-pressed={copilotOpen} data-busy={!!task && presentation.active} title="問小青：換切角、改題目、改某一段，或看牠正在做什麼" onClick={() => { setCopilotOpen(v => !v); setMobileView("copilot"); }}><Mascot mode={task && presentation.active ? "walk" : "idle"} size={38}/><span>問小青</span></button>
@@ -814,7 +873,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           <button type="button" aria-pressed={mobileView === "stage"} onClick={() => setMobileView("stage")}>{stageInfo[stage][0]}</button>
           <button type="button" aria-pressed={mobileView === "copilot"} onClick={() => { setMobileView("copilot"); setCopilotOpen(true); }}>問小青{task ? "・工作中" : ""}</button>
         </div>
-        <div className="dk-body" data-copilot={copilotOpen ? "open" : "closed"} data-mobile={mobileView}>
+        <div className="dk-body" ref={bodyRef} data-copilot={copilotOpen ? "open" : "closed"} data-mobile={mobileView} style={copilotW ? { "--copilot-w": `${copilotW}px` } : undefined}>
           <main className="dk-stage" data-dir={stageDir} aria-label={`${stageInfo[stage][0]}工作區`}>
             {stage === 0 && <div className="dk-view" key="s0">
               {research?.topics?.length ? <>
@@ -834,8 +893,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 </div>
                 <footer className="dk-foot">
                   <span className="grow">{chosenIndex >= 0 ? "已選定主題；想換題直接點另一張卡片，原本的稿件會另外保存。" : "點一張卡片就選定主題，接著自動規劃題目與大綱。"}</span>
-                  <input className="dk-redo" aria-label="想換的方向" value={command} maxLength={6000} disabled={!canEdit || busy} onChange={e => setCommand(e.target.value)} placeholder="都不滿意？寫下想換的方向（可留白）"/>
-                  <button type="button" className="dk-btn" disabled={!canEdit || busy} onClick={() => run("research", command)} title="依左邊填的方向重新找五個主題；沒填就用預設範圍"><RefreshCw size={14}/>重新找五個主題</button>
+                  <button type="button" className="dk-btn" disabled={!canEdit || busy} onClick={() => run("research", command)} title="都不滿意？先在右邊輸入框寫下想換的方向（可留白），再按這裡重新找"><RefreshCw size={14}/>重新找五個主題</button>
                   {hasPlanArea && <button type="button" className="dk-btn primary" onClick={() => setStage(1)}>前往大綱<ArrowRight size={15}/></button>}
                 </footer>
               </> : stageBusy === 0 ? <>
@@ -844,12 +902,12 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <div className="dk-hero-main">
                                 <h2>今天想評論<mark>什麼</mark>？</h2>
                 <p>《青年日報》〈{d.column}〉・近 {w.days} 天。寫下方向，或留白直接找題。</p>
-                <form className="dk-ask" onSubmit={e => { e.preventDefault(); if (canEdit && !busy) run("research", command); }}>
-                  <input aria-label="想寫的方向" value={command} maxLength={6000} disabled={cloud && !state.ready} onChange={e => setCommand(e.target.value)} placeholder={d.column === "兩岸論壇" ? "例如：共軍近期在臺海周邊的軍演（可留白）" : "例如：美日同盟的最新調整（可留白）"}/>
-                  <button type="submit" className="dk-btn primary" disabled={!canEdit || busy}><Search size={16}/>找 5 個候選主題</button>
-                </form>
+                <div className="dk-ask-hint">
+                  <p>{copilotOpen ? "在右邊「問小青」的輸入框寫下方向或貼上新聞連結，按 Enter 送出；不寫也可以，直接按下面的按鈕。" : "打開右邊的「問小青」寫下方向；不寫也可以，直接按下面的按鈕。"}</p>
+                  <button type="button" className="dk-btn primary" disabled={!canEdit || busy} onClick={() => run("research", command)}><Search size={16}/>{command.trim() ? "依我寫的方向找 5 個主題" : "直接找 5 個候選主題"}</button>
+                </div>
                 <div className="dk-ideas">
-                  {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "國防與全民韌性"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => setCommand(t)}>{t}</button>)}
+                  {(d.column === "兩岸論壇" ? ["共軍軍演與灰色地帶行動", "中共對臺認知作戰與統戰", "中共軍改與高層人事", "國防與全民韌性"] : ["印太安全與同盟調整", "俄烏戰爭的戰場新變化", "中東局勢與航道安全", "科技管制與供應鏈"]).map(t => <button type="button" key={t} disabled={!canEdit || busy} onClick={() => { setCommand(t); setAskMode("task"); setCopilotOpen(true); requestAnimationFrame(() => document.querySelector(".dk-compose textarea")?.focus()); }}>{t}</button>)}
                 </div>
                 {library.documents.some(x => x.id !== d.id && (x.title || x.body.trim())) && <div className="dk-recent"><h4>接著寫之前的稿件</h4>
                   {library.documents.filter(x => x.id !== d.id && (x.title || x.body.trim())).slice(0, 4).map(x => <button type="button" key={x.id} disabled={!canEdit || busy} onClick={() => act(async () => { await state.flush(); state.selectDoc(x.id); await state.flush(); setPreviousDraft(null); })}><b>{x.title || "未命名稿件"}</b><span>〈{x.column}〉・{countWords(x.body)} 字</span><ArrowRight size={15}/></button>)}
@@ -876,7 +934,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                     <label className="dk-f"><span>設計概念</span><textarea maxLength={4000} disabled={planReadonly} value={planDoc.concepts || ""} placeholder="題目、小標與八段如何共同推進文章？" onChange={e => setPlan({ concepts: e.target.value })}/></label>
                   </div>
                   <div className="dk-board" aria-label="四大段八小段">
-                    {["事件定性與核心問題", "能力、機制與作用對象", "話術驗證與我國安全", "國際後果與收束"].map((hint, g) => (
+                    {["新聞破題與定性", "動機與手法剖析", "數據法理駁斥", "結論與呼籲"].map((hint, g) => (
                       <article className="dk-col" key={g}>
                         <div className="dk-col-head"><i>{g + 1}</i><input aria-label={`第 ${g + 1} 組小標題`} maxLength={500} disabled={planReadonly} placeholder={`小標題 ${g + 1}`} value={(planDoc.sectionHeadings || [])[g] || ""} onChange={e => setHeading(g, e.target.value)}/><small>{hint}</small></div>
                         {[0, 1].map(o => { const index = g * 2 + o; return (
@@ -963,6 +1021,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
               </div>
             </div>}
           </main>
+          {copilotOpen && <div className="dk-split" role="separator" aria-orientation="vertical" aria-label="拖曳調整稿台與問小青的寬度（方向鍵微調，Enter 還原）" tabIndex={0} title="拖曳調整寬度・雙擊還原" onPointerDown={startResize} onKeyDown={keyResize} onDoubleClick={() => setCopilotW(0)}><i/></div>}
           {copilotOpen ? (
             <aside className="dk-copilot" data-open="true" aria-label="和小青對話">
               <header>
@@ -978,26 +1037,34 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                     <p>{conversationSummary(e.summary)}</p>
                   </article>
                 ))}
-                {task && browserMode && presentation.active && <LiveActivity stage={statusText} detail={latest ? conversationSummary(latest.summary) : ""}/>}
+                {task && browserMode && presentation.active && <LiveActivity stage={statusText} action={task.action} detail={latest ? conversationSummary(latest.summary) : ""}/>}
                 {task && !(browserMode && presentation.active) && (
                   <div className="dk-working" role="status"><Activity size={14}/><div><b>{statusText}</b><p>{presentation.detail}</p><small>已經過 {presentation.elapsedSeconds ?? 0} 秒 · {presentation.active ? (latest ? `上次回報 ${lastReportAge} 秒前` : "尚未回報進度") : currentJob?.status === "cancelled" ? "已停止" : ["paused", "failed"].includes(currentJob?.status) ? "已暫停" : "本次執行已結束"}</small></div></div>
                 )}
                 {delivery && !events.some(e => e.taskId === delivery.taskId) && delivery.status === "sending" && <article className="dk-msg user"><div><b>你 · 傳送中</b></div><p>{delivery.text}</p></article>}
                 {state.clarification && <article className="dk-msg ai"><div><b>需要你補充</b></div><p>{state.clarification.summary}</p>{state.clarification.questions.map((q, i) => <p key={i}>{q}</p>)}</article>}
               </div>
-              <form className="dk-compose" onSubmit={e => { e.preventDefault(); if (command.trim()) run("discuss", command); }}>
+              <form className="dk-compose" onSubmit={e => { e.preventDefault(); sendCommand(); }}>
                 {!guest && browserMode && keyLocked && <div className="connection-help"><span>Claude 金鑰已上鎖。</span><Button type="button" variant="primary" onClick={() => setGate("unlock")}>輸入 PIN 解鎖</Button></div>}
                 {!guest && !providers.some(p => p.configured) && <div className="connection-help">{browserMode ? <><span>還沒連接 Claude。</span><Button type="button" variant="primary" onClick={() => setModal("setup")}>設定金鑰</Button></> : <span>請由「工具與設定 → 管理接力」設定免費雲端金鑰。</span>}</div>}
                 {paused && <JobRecovery presentation={presentation} busy={busy || stopBusy} checkpointDetail={pausedDraftDetail} onRetry={() => act(state.retryTask)} onResume={() => act(state.resumeTask)}/>}
-                <div className="dk-compose-box">
-                  <textarea aria-label="給 AI 的指令" value={command} disabled={cloud && !state.ready} maxLength={6000} rows={2}
-                    placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : ["想換方向？例如：改找海警與灰色地帶的切角", "想調整大綱？例如：第二大段改談成本與限制", "想改全文？例如：第三段數據太多，改寫對我國的影響", "還想調整什麼？直接說"][stage]}
-                    onChange={e => setCommand(e.target.value)}
-                    onInput={e => { const el = e.currentTarget; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 180) + "px"; }}
-                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && command.trim() && !busy && !task) { e.preventDefault(); run("discuss", command); } }}/>
-                  <button className="dk-send" type="submit" aria-label="送出" title="送出（Enter）" disabled={!canEdit || busy || !command.trim()}><Send size={15}/></button>
+                <div className="dk-mode" role="group" aria-label="這則訊息要做什麼">
+                  <button type="button" aria-pressed={askMode === "task"} disabled={!!task} onClick={() => setAskMode("task")} title={["找候選主題", "修改大綱", "修改全文", "修改全文"][stage]}>{["請小青找題", stage === 1 && !flow.selected ? "請小青找題" : "請小青改大綱", hasBody ? "請小青改稿" : "請小青處理", hasBody ? "請小青改稿" : "請小青處理"][stage]}</button>
+                  <button type="button" aria-pressed={askMode === "ask"} disabled={!!task} onClick={() => setAskMode("ask")} title="只回答問題，不搜尋、不改稿">只是問問題</button>
                 </div>
-                <small>{task ? "處理中；完成後才能送出下一則。" : busy ? "正在送出…" : "Enter 送出・Shift＋Enter 換行"}</small>
+                <div className="dk-compose-box" data-busy={!!task}>
+                  <textarea aria-label="給小青的指令" value={command} disabled={cloud && !state.ready} maxLength={6000} rows={2}
+                    placeholder={cloud && !state.ready ? "正在載入你的稿庫…" : task ? "小青正在工作；可以先打下一則，完成後再送出" : composeHint}
+                    onChange={e => setCommand(e.target.value)}
+                    onInput={e => { const el = e.currentTarget; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 132) + "px"; }}
+                    onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); sendCommand(); } }}/>
+                  {task ? <button className="dk-send stop" type="button" aria-label="停止小青目前的工作" title={stopBusy ? "正在停止…" : "停止目前的工作（已完成的部分會保留）"} disabled={stopBusy || !presentation.canStop} onClick={stopTask}>{stopBusy ? <Loader2 size={16} className="spin"/> : <Square size={14} fill="currentColor"/>}</button>
+                    : <button className="dk-send" type="submit" aria-label="送出" title="送出（Enter）" disabled={!canEdit || busy || (!command.trim() && composeAction !== "research")}><Send size={16}/></button>}
+                </div>
+                <div className="dk-compose-foot">
+                  <small>{task ? (stopBusy ? "正在停止…" : `小青工作中・${presentation.elapsedSeconds ?? 0} 秒；按右邊方塊可停止`) : busy ? "正在送出…" : "Enter 送出・Shift＋Enter 換行"}</small>
+                  {authorNotes.length > 0 && <button type="button" className="dk-notes-link" onClick={() => setModal("notes")} title="你在對話中交代過的要求；之後找題、排大綱、寫稿都會遵守"><BookmarkCheck size={14}/>記得 {authorNotes.length} 項要求</button>}
+                </div>
               </form>
             </aside>
           ) : (
@@ -1055,12 +1122,19 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           </div>
         </Dialog>
       )}
+      {modal === "notes" && (
+        <Dialog title="小青記得的要求" onClose={() => setModal("")}>
+          <p className="dk-notes-intro">這些是你在對話中交代過的寫作要求。之後找題、排大綱、寫稿與修改都會帶入，與預設規範衝突時以這裡為準。不需要的可以刪掉。</p>
+          <ul className="dk-notes">{authorNotes.map((n, i) => <li key={i}><span>{n}</span><button type="button" className="dk-btn quiet" onClick={() => setAuthorNotes(authorNotes.filter((_, k) => k !== i))}><X size={14}/>刪除</button></li>)}</ul>
+          {!authorNotes.length && <p className="dk-notes-intro">目前沒有記住的要求。</p>}
+        </Dialog>
+      )}
       {modal === "library" && (
         <Dialog title="我的稿件" onClose={() => setModal("")}>
           <div className="library-list">
             {library.documents.map((x) => (
+              <div className="library-row" key={x.id}>
               <button
-                key={x.id}
                 disabled={!canEdit}
                 onClick={() =>
                   act(async () => {
@@ -1080,6 +1154,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 </span>
                 <ArrowUpRight size={16} />
               </button>
+              {x.id !== d.id && <button type="button" className="library-del" disabled={!canEdit} title="刪除這篇稿件" aria-label={`刪除〈${x.title || "未命名稿件"}〉`} onClick={() => setConfirm({ title: "刪除這篇稿件", message: `〈${x.title || "未命名稿件"}〉會從這台裝置的稿件清單刪除，無法復原；已存到 Google 雲端硬碟的版本不受影響。`, label: "刪除", danger: true, onConfirm: async () => { await state.flush(); state.setLibrary(p => ({ ...p, documents: p.documents.filter(y => y.id !== x.id) })); await state.flush(); if (previousDraft === x.id) setPreviousDraft(null); } })}><Trash2 size={16}/></button>}
+              </div>
             ))}
           </div>
           <div className="dialog-actions">
