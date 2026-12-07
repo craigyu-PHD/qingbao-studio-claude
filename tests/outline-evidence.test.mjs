@@ -76,3 +76,25 @@ test('補足證據後模型仍回clarification：系統自動再擬一次，不�
     assert.equal((await readWorkspace(f.db, f.owner)).library.documents[0].outline.length, 8);
   } finally { f.db.close(); }
 });
+
+test('補充來源去重：同一則新聞的轉載只留原發媒體，摘要實際引用的網址優先保留', async () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ title: `合成報導 ${i}`, url: `https://news.example.org/${i}` }));
+  const cited = 'https://www.gov.example.cn/law/article-22';
+  const f = await setup({ search: async () => ({ searched: true, text: JSON.stringify({ summary: `- 法規第22條（${cited}）` }), sources: [
+    { title: '中國海警宣稱常態執法 國防部回應了', url: 'https://tw.news.yahoo.com/a-1.html' },
+    { title: '中國海警宣稱常態執法 國防部回應了 - 政治 - 合成日報', url: 'https://daily.example.tw/a-1' },
+    { title: 'US-China talks stall', url: 'https://wire.example.com/1' },
+    { title: 'US-China talks stall | Wire', url: 'https://wire2.example.com/1' },
+    ...many, { title: '法規條文', url: cited },
+  ] }) });
+  try {
+    await f.runner.create(f.task); await until(async () => !f.runner.active.size);
+    // 這個合成大綱引用的網址不在本輪補充來源中，任務會被驗證擋下；這裡只檢查送進模型的補充來源清單。
+    const ev = JSON.parse(f.prompts[0].slice(f.prompts[0].indexOf('<outline_evidence>')).match(/(\[.*?\])\s*\\?n?摘要/s)[1]);
+    const urls = ev.map(s => s.url);
+    assert.equal(ev.length, 20);
+    assert.equal(urls[0], cited, '摘要引用的官方網址排第一，不會被上限截掉');
+    assert.ok(urls.includes('https://daily.example.tw/a-1')); assert.ok(!urls.includes('https://tw.news.yahoo.com/a-1.html'), '轉載站讓位給原發媒體');
+    assert.equal(urls.filter(u => u.includes('wire')).length, 1, '標題相同只留一筆；英文連字號不會被誤當媒體分隔');
+  } finally { f.db.close(); }
+});

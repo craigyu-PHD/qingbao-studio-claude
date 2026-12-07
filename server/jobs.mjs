@@ -139,6 +139,11 @@ function abortable(promise, signal) {
   });
 }
 
+// 大綱補證據的來源去重：去掉標題尾端的「 - 媒體名」「｜媒體名」與空白標點後比對。
+const evidenceTitleKey = title => String(title || "").replace(/(?:(?:\s+[-–—]\s+|\s*[|｜]\s*)[^|｜]{1,40}?)+$/u, "").replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase().slice(0, 60);
+const AGGREGATORS = /(^|\.)(yahoo\.com|msn\.com|today\.line\.me|line\.me|pchome\.com\.tw|hinet\.net|news\.google\.com|yam\.com|sina\.com\.tw)$/i;
+const isAggregator = url => { try { return AGGREGATORS.test(new URL(url).hostname) ? 1 : 0; } catch { return 1; } };
+
 export class JobRunner {
   constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, duplicateCheckImpl, duplicateCheckEnabled, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false, outlineEvidence = false } = {}) {
     this.polishEnabled = polishDraft;
@@ -528,11 +533,24 @@ export class JobRunner {
     await this.progress(job, "searching", "正在替大綱補足證據：搜尋官方文件、數據與後續報導（最多 6 次搜尋）…");
     try {
       const found = await this.publicSearchImpl(task, { fetchImpl: this.fetchImpl, signal, cooldowns: {} });
-      const known = new Set((taskMaterial(task).sources || []).map(x => safeUrl(x.url)));
-      const sources = (found?.sources || []).filter(x => safeUrl(x.url) && !known.has(safeUrl(x.url))).slice(0, 15)
-        .map(x => ({ title: String(x.title || x.url).slice(0, 300), url: safeUrl(x.url), publisher: String(x.publisher || "").slice(0, 100), date: String(x.date || "").slice(0, 30) }));
+      const mine = taskMaterial(task).sources || [];
+      const known = new Set(mine.map(x => safeUrl(x.url)));
+      // 同一則新聞常被 Yahoo、LINE TODAY 等轉載：以標題去重，原發媒體優先，轉載站排後。
+      const seenTitles = new Set(mine.map(x => evidenceTitleKey(x.title)).filter(Boolean));
       let summary = "";
       try { summary = JSON.parse(found.text).summary || ""; } catch { summary = String(found?.text || ""); }
+      // 事實摘要實際引用的網址優先保留，否則上限一截，摘要裡的官方文件反而不在可引清單。
+      const cited = url => (summary.includes(url) ? 0 : 1);
+      const ranked = (found?.sources || []).filter(x => safeUrl(x.url) && !known.has(safeUrl(x.url)))
+        .sort((a, b) => cited(a.url) - cited(b.url) || isAggregator(a.url) - isAggregator(b.url));
+      const sources = [];
+      for (const x of ranked) {
+        const key = evidenceTitleKey(x.title);
+        if (key && seenTitles.has(key)) continue;
+        if (key) seenTitles.add(key);
+        sources.push({ title: String(x.title || x.url).slice(0, 300), url: safeUrl(x.url), publisher: String(x.publisher || "").slice(0, 100), date: String(x.date || "").slice(0, 30) });
+        if (sources.length >= 20) break;
+      }
       job.outlineEvidence = { sources, summary: String(summary).slice(0, 8000) };
       await this.assertCurrent(job); await this.save(job);
       await this.progress(job, "sources", `已補足 ${sources.length} 筆新來源與事實摘要，正在依證據擬大綱…`, { sources: sources.slice(0, 10) });

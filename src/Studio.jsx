@@ -243,7 +243,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   }
   const taskRef = useRef(null);
   const feedRef = useRef(null),
-    followFeed = useRef(true);
+    followFeed = useRef(true),
+    feedAutoTop = useRef(0); // 程式自己捲到的位置；只有使用者往上捲離這裡才停止跟隨
   const state = useWorkspace(),
     { doc: d, library, updateDoc: patch } = state;
   const [exportDir, setExportDir] = useState("~/Desktop");
@@ -418,7 +419,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   useEffect(() => {
     const feed = feedRef.current;
     if (!feed) return;
-    const follow = () => { if (followFeed.current) feed.scrollTop = feed.scrollHeight; };
+    const follow = () => { if (followFeed.current) { feed.scrollTop = feed.scrollHeight; feedAutoTop.current = feed.scrollTop; } };
     const ro = new ResizeObserver(follow);
     // 對話框本身變矮（任務中輸入區多出狀態列、停止鍵、復原卡）也要跟到底，否則工作卡片下半部會被擠出視窗。
     ro.observe(feed);
@@ -433,7 +434,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
     if (!task?.id) return;
     followFeed.current = true;
     const feed = feedRef.current;
-    if (feed) feed.scrollTop = feed.scrollHeight;
+    if (feed) { feed.scrollTop = feed.scrollHeight; feedAutoTop.current = feed.scrollTop; }
   }, [task?.id]);
   const stageDoc = useRef(null);
   useEffect(() => {
@@ -1055,7 +1056,12 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                 <button type="button" title="更新對話" aria-label="更新對話" disabled={busy} onClick={() => act(() => state.refresh())}><RefreshCw size={15}/></button>
                 <button type="button" title="收起對話，把空間讓給稿台" aria-label="收起對話" onClick={() => setCopilotOpen(false)}><PanelRightClose size={16}/></button>
               </header>
-              <div className="dk-feed" ref={feedRef} tabIndex={0} aria-label="對話紀錄" onScroll={e => { const el = e.currentTarget; followFeed.current = el.scrollHeight - el.scrollTop - el.clientHeight < 45; }}>
+              <div className="dk-feed" ref={feedRef} tabIndex={0} aria-label="對話紀錄" onScroll={e => {
+                // 捲動事件晚一格才到：程式捲到底後內容若又長高，距底會暫時變大，不能因此停止跟隨。只有使用者往上捲才停，捲回底部再恢復。
+                const el = e.currentTarget;
+                if (el.scrollHeight - el.scrollTop - el.clientHeight < 45) { followFeed.current = true; feedAutoTop.current = el.scrollTop; }
+                else if (el.scrollTop < feedAutoTop.current - 4) followFeed.current = false;
+              }}>
                 {!conversation.length && !task && <p className="dk-feed-empty">有事就問小青。<br/>可以請牠換切角、改題目或改某一段；牠正在做什麼也會記在這裡。</p>}
                 {conversation.map(e => (
                   <article key={e.id} className={"dk-msg " + (e.kind === "queued" ? "user" : e.kind === "progress" ? "work" : "ai")}>
