@@ -735,7 +735,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
   const composeHint = {
     research: "寫下想評論的方向或貼上新聞連結，小青會查近期新聞、提出 5 個候選主題（留白直接送出也可以）",
     outline: "說說大綱想怎麼改，例如：第二大段改談成本與限制",
-    revise: "說說全文想怎麼改，例如：第三段數據太多，改寫對我國的影響",
+    revise: "說說全文想怎麼改，例如：第三段數據太多，改成拆解官方說法的矛盾",
     discuss: "想問什麼直接問；這不會啟動搜尋或改稿",
   }[composeAction];
   const sendCommand = () => {
@@ -934,7 +934,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                     <label className="dk-f"><span>設計概念</span><textarea maxLength={4000} disabled={planReadonly} value={planDoc.concepts || ""} placeholder="題目、小標與八段如何共同推進文章？" onChange={e => setPlan({ concepts: e.target.value })}/></label>
                   </div>
                   <div className="dk-board" aria-label="四大段八小段">
-                    {["新聞破題與定性", "動機與手法剖析", "數據法理駁斥", "結論與呼籲"].map((hint, g) => (
+                    {["新聞破題與定性", "動機與矛盾解剖", "數據法理反證", "制度性診斷"].map((hint, g) => (
                       <article className="dk-col" key={g}>
                         <div className="dk-col-head"><i>{g + 1}</i><input aria-label={`第 ${g + 1} 組小標題`} maxLength={500} disabled={planReadonly} placeholder={`小標題 ${g + 1}`} value={(planDoc.sectionHeadings || [])[g] || ""} onChange={e => setHeading(g, e.target.value)}/><small>{hint}</small></div>
                         {[0, 1].map(o => { const index = g * 2 + o; return (
@@ -1226,9 +1226,9 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
         <Dialog title="潤飾修改" onClose={() => setModal("")}>
           <p className="polish-lead">全文產出時已自動做過作者指紋潤飾與初步檢核。這裡告訴 AI 你還想怎麼改；原稿會先存入版本紀錄。</p>
           <div className="polish-chips">
-            {["整體再精煉，刪掉空話與重複", "加強論證：補足因果機制與代價權衡", "語氣更冷靜客觀，去掉形容詞堆砌", "結論更有力，由前文推導出我國因應", "句子長短交錯，同段複句多用分號"].map(t => <button type="button" key={t} onClick={() => setPolishText(v => v.trim() ? `${v.trim()}\n${t}` : t)}>{t}</button>)}
+            {["整體再精煉，刪掉空話與重複", "加強論證：補足因果機制與代價權衡", "語氣更冷靜客觀，去掉形容詞堆砌", "結論停在對中共體制的冷靜診斷", "句子長短交錯，同段複句多用分號"].map(t => <button type="button" key={t} onClick={() => setPolishText(v => v.trim() ? `${v.trim()}\n${t}` : t)}>{t}</button>)}
           </div>
-          <textarea className="polish-input" rows={5} value={polishText} onChange={e => setPolishText(e.target.value)} placeholder="例如：第三段的數據太多，改成說明對我國的影響；標題再有力一點。"/>
+          <textarea className="polish-input" rows={5} value={polishText} onChange={e => setPolishText(e.target.value)} placeholder="例如：第三段的數據太多，改成拆解官方說法的矛盾；標題再有力一點。"/>
           <div className="dialog-actions">
             <Button variant="ghost" icon={ShieldCheck} onClick={() => setModal("quality")}>進階：逐句來源查核</Button>
             <Button variant="primary" icon={Sparkles} disabled={!connected || !canEdit || busy || !polishText.trim()} onClick={() => act(async () => {

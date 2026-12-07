@@ -30,3 +30,11 @@ test("來源由本機依實際搜尋結果回填；未觀察到的網址不列�
   assert.equal(filled.sources[0].title, "甲");
   assert.equal(fillResearchSources("not json", observed), "not json");
 });
+
+test("論事規格採進階批判版：只剖析中共、結語停在診斷不呼籲", async () => {
+  const { EDITORIAL_SPEC, REVIEW_GATES } = await import("../src/lib/editorial-standard.mjs");
+  assert.match(EDITORIAL_SPEC, /完全不提臺灣、我國或國軍/);
+  assert.match(EDITORIAL_SPEC, /不呼籲團結/);
+  assert.doesNotMatch(EDITORIAL_SPEC, /國防意志|支持國防|強化危機意識/);
+  assert.match(REVIEW_GATES, /停在診斷/);
+});
