@@ -27,7 +27,7 @@ export function inspectSectionHeadings(headings, column) {
     const pattern = parts.length === 2 && left === right && [6,7,8].includes(left) ? `${left}+${right}` : null;
     structures.push({left,right,pattern});
     if (!pattern || /[：:？?]/u.test(heading)) issues.push({code:'heading-structure',section:i+1,message:`第 ${i+1} 小標需6＋6、7＋7或8＋8兩句對仗。`});
-    if (column === '兩岸論壇' && (!/中/u.test(heading) || /臺灣|台灣|我國|國軍/u.test(heading))) issues.push({code:'heading-column',section:i+1,message:`第 ${i+1} 小標須含「中」或「中共」，且不提臺灣、我國、國軍。`});
+    if (column === '兩岸論壇' && (!/中/u.test(heading) || /臺灣|台灣|我國|(?<!中」?)國軍/u.test(heading))) issues.push({code:'heading-column',section:i+1,message:`第 ${i+1} 小標須含「中」或「中共」，且不提臺灣、我國、國軍。`});
   });
   // Only explicit identical templates are blocked locally. Semantic diversity needs content review.
   const families = (Array.isArray(headings) ? headings : []).map(h => String(h).match(/難掩|暴露|凸顯|折射|揭示|顯示|反映/u)?.[0]);

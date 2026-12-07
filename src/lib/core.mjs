@@ -126,7 +126,7 @@ export function audit(d) {
   if (ps.length && (ps.length < 7 || ps.length > 9)) add('paragraph-count', strict ? 'block' : 'warn', `目前 ${ps.length} 個自然段，附件預設為7–9段。`, 3);
   if (d.column === '兩岸論壇' && d.title.trim()) {
     if (ts.length !== 2 || !([6, 7].includes(ts[0]?.count) && ts[0]?.count === ts[1]?.count)) add('title-meter', strict ? 'block' : 'warn', '兩岸論壇標題請用空格分開前後兩句，採6＋6或7＋7。', 3);
-    if (!d.title.includes('中') || /[：:？?]|臺灣|台灣|我國|國軍/.test(d.title)) add('title-rule', 'block', '標題須含「中」，且不得含冒號、問號、臺灣、我國或國軍。', 3);
+    if (!d.title.includes('中') || /[：:？?]|臺灣|台灣|我國|(?<!中」?)國軍/u.test(d.title)) add('title-rule', 'block', '標題須含「中」，且不得含冒號、問號、臺灣、我國或國軍。', 3);
   }
   if (d.demo) add('demo', 'block', '這是教學示例，不是真實新聞稿，不能匯出正式投稿版。', 0);
   if (/【[^】]*(?:待|示例|教學)[^】]*】|\[(?:待補|待查)|TODO|待補來源/.test(d.body)) add('placeholder', 'block', '正文仍有教學或待補占位內容。', 3);

@@ -9,7 +9,7 @@ const delay = (ms, _value, { signal } = {}) => new Promise((resolve, reject) => 
 });
 const utf8Bytes = text => new TextEncoder().encode(text).length;
 import { callWorkspaceTool, readWorkspace, WorkspaceError } from "./workspace.mjs";
-import { parseCollaborationResult, researchContractPrompt, outlineContractPrompt, outlineTaskResultSchema, qualityContractPrompt, qualityTaskResultSchema, collaborationResultSchema, AUTHOR, planningContractPrompt, inspectPlanningTitle, parsePlanningTitleRepair, parsePlanningHeadingRepair, planningHeadingRepairResponseSchema, planningTitleRepairResponseSchema, validatePlanningResult, tidyTopicTitle } from "../src/lib/collaboration.mjs";
+import { parseCollaborationResult, researchContractPrompt, outlineContractPrompt, outlineTaskResultSchema, qualityContractPrompt, qualityTaskResultSchema, collaborationResultSchema, AUTHOR, planningContractPrompt, inspectPlanningTitle, parsePlanningTitleRepair, parsePlanningHeadingRepair, planningHeadingRepairResponseSchema, planningTitleRepairResponseSchema, validatePlanningResult, tidyTopicTitle, researchTitleRule, tidyResearchTopics, retitleResearch } from "../src/lib/collaboration.mjs";
 import { paragraphs } from "../src/lib/core.mjs";
 import { articleSignature } from "../src/lib/workflow-state.mjs";
 import { normalizeDraftSection, countDraftCharacters, sectionLengthRange, inspectDraftLength, inspectSectionHeadings, HEADING_CONTRACT_PROMPT } from "../src/lib/writing-contract.mjs";
@@ -26,8 +26,9 @@ export function fillResearchSources(text, observed = []) {
   try { data = cleanJson(text); } catch { return text; }
   if (data?.kind !== "research" || !Array.isArray(data.topics)) return text;
   const byUrl = new Map(observed.map(s => [s.url, s]));
-  const urls = [...new Set([...data.topics.flatMap(t => Array.isArray(t?.sourceUrls) ? t.sourceUrls : []), ...(Array.isArray(data.sources) ? data.sources.map(s => s?.url) : [])].filter(u => byUrl.has(u)))].slice(0, 30);
-  data.sources = urls.map(url => { const s = byUrl.get(url); return { title: String(s.title || url).slice(0, 500), publisher: String(s.publisher || "").slice(0, 300), url, date: String(s.date || "").slice(0, 30), tier: "4", excerpt: "" }; });
+  // 搜尋到的網址由本機回填；模型自創、搜尋結果裡沒有的網址原樣保留，讓來源契約檢查能明確指出並拒絕。
+  const urls = [...new Set([...data.topics.flatMap(t => Array.isArray(t?.sourceUrls) ? t.sourceUrls : []), ...(Array.isArray(data.sources) ? data.sources.map(s => s?.url) : [])].filter(u => typeof u === "string" && u))].slice(0, 30);
+  data.sources = urls.map(url => { const s = byUrl.get(url); return s ? { title: String(s.title || url).slice(0, 500), publisher: String(s.publisher || "").slice(0, 300), url, date: String(s.date || "").slice(0, 30), tier: "4", excerpt: "" } : { title: "", publisher: "", url, date: "", tier: "4", excerpt: "" }; });
   return JSON.stringify(data);
 }
 function outlineFormatPreview(text, previous = null) {
@@ -138,7 +139,7 @@ function abortable(promise, signal) {
 }
 
 export class JobRunner {
-  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false } = {}) {
+  constructor(db, providers, { fetchImpl = (...args) => fetch(...args), generateImpl = generate, publicSearchImpl, searchImpl, duplicateCheckImpl, originalLookupImpl, fetchOriginalImpl, budgetMs = 240000, callTimeoutMs = 60000, maxBudgetMs = 240000, maxCallTimeoutMs = 90000, maxOriginalSources = 30, polishDraft = false } = {}) {
     this.polishEnabled = polishDraft;
     this.db = db;
     this.providers = providers;
@@ -148,6 +149,7 @@ export class JobRunner {
     this.maxOriginalSources = maxOriginalSources;
     this.fetchOriginalImpl = fetchOriginalImpl || (async (...args) => { const path = "./quality-sources.mjs"; return (await import(/* @vite-ignore */ path)).fetchQualityOriginal(...args); });
     this.publicSearchImpl = publicSearchImpl || searchImpl || publicSearch;
+    this.duplicateCheckImpl = duplicateCheckImpl;
     // Compatibility seam for the pre-existing QA mocks only; production generate never enters it.
     this.mockSearch = generateImpl !== generate && !publicSearchImpl && !searchImpl;
     this.budgetMs = Math.min(Math.max(budgetMs, 1), maxBudgetMs);
@@ -400,6 +402,12 @@ export class JobRunner {
       result = await this.repairOutline(job, task, result, output, signal);
       if (!result) return;
     }
+    if (result.kind === "research" && Array.isArray(result.topics)) {
+      // 問小青對話直接回傳的候選題，同樣過標題硬規則。
+      result = await this.enforceTopicTitles(job, task, tidyResearchTopics(result), signal);
+      if (!result) return;
+      result = await this.checkDuplicates(job, task, result, signal);
+    }
     await this.submit(job, result, output);
   }
   async repairOutlineFormat(job, task, output, signal) {
@@ -513,7 +521,7 @@ export class JobRunner {
     }
     job.grounding = { ...grounded, text: String(grounded.text).slice(0, 24000) }; job.searchRetryAt = null;
     this.save(job);
-    await this.progress(job, "sources", `已從公開搜尋／RSS取得 ${grounded.sources.length} 筆來源摘要與連結，尚未逐篇閱讀原文。`, { queries: grounded.queries.slice(0, 10), sources: grounded.sources.slice(0, 20).map(x => ({ title: x.title, url: x.url, publisher: x.publisher || "", excerpt: "公開搜尋／RSS來源摘要；尚未逐篇閱讀原文。" })) });
+    await this.progress(job, "sources", `已從${grounded.channels?.some(c => c.id === "claude-web-search") ? " Claude 網路搜尋" : "公開搜尋／RSS"}取得 ${grounded.sources.length} 筆來源標題與連結，尚未逐篇閱讀原文。`, { queries: grounded.queries.slice(0, 10), sources: grounded.sources.slice(0, 20).map(x => ({ title: x.title, url: x.url, publisher: x.publisher || "", excerpt: "公開搜尋／RSS來源摘要；尚未逐篇閱讀原文。" })) });
     return job.grounding;
   }
   async quality(job, task, signal) {
@@ -601,6 +609,8 @@ export class JobRunner {
   async research(job, task, signal) {
     const grounding = await this.grounding(job, task, signal);
     if (!grounding) return;
+    // 只差題目重擬時中斷：續跑直接從題目重擬開始，不重做研究整理。
+    if (job.researchCandidate) return this.finishResearch(job, task, job.researchCandidate.result, job.researchCandidate.meta, signal);
     if (!this.mockSearch && (grounding.sources.filter(s => s.kind === "news").length < (task.topicCount || 5) || grounding.sources.length < 2)) {
       await this.submit(job, { kind: "clarification", summary: "公共搜尋取得的近期新聞來源不足指定題數，百科修改時間不能當作事件日期；未產生候選題。", questions: ["請調整明確題數或提供更多公開原文來源；不會默默放寬日期範圍。"] }, { searched: true, sources: grounding.sources, model: "公共搜尋" }); return;
     }
@@ -626,13 +636,66 @@ export class JobRunner {
         result = { kind: "clarification", summary: "公開搜尋來源不足以支持指定題數與每題兩筆來源，或模型提供了未在搜尋結果中的網址；未寫入候選題。", questions: ["請縮小研究範圍，或補充可核對的原文來源後重試。"] };
       } else {
         job.validationFailure = null; this.save(job);
-        result.topics = result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title) }));
+        result = tidyResearchTopics(result);
         const byUrl = new Map(grounding.sources.map(s => [s.url, s]));
         if (!this.mockSearch) result.topics = result.topics.map(t => ({ ...t, reason: `${t.reason} 事件日期仍需另行核對原文；公開來源日期不等於事件日期。`, duplicate: { ...t.duplicate, risk: "pending", urls: "", checkedAt: "", note: "尚未完成青年日報指定專欄的實際查重搜尋；不得依模型推測判為低風險。" } }));
         result.sources = result.sources.map(s => ({ ...s, title: byUrl.get(s.url).title, publisher: byUrl.get(s.url).publisher || "待核對", date: byUrl.get(s.url).date || "", tier: "4", excerpt: `公共搜尋／RSS來源摘要；尚未逐篇閱讀原文，需由作者核對。${String(byUrl.get(s.url).excerpt || "").slice(0, 10000)}` }));
+        return this.finishResearch(job, task, result, { model: synthesis.model, provider: synthesis.provider, searched: grounding.searched === true, sources: grounding.sources }, signal);
       }
     }
     await this.submit(job, result, { model: synthesis.model, provider: synthesis.provider, searched: grounding.searched === true, sources: grounding.sources });
+  }
+  /** 研究收尾：先存 checkpoint，再做題目硬規則與青年日報查重；中途暫停時續跑從這裡開始，不重做搜尋與整理。 */
+  async finishResearch(job, task, result, meta, signal) {
+    job.researchCandidate = { result, meta }; this.save(job);
+    let done = await this.enforceTopicTitles(job, task, result, signal);
+    if (!done) return;
+    done = await this.checkDuplicates(job, task, done, signal);
+    job.researchCandidate = null; this.save(job);
+    await this.submit(job, done, meta);
+  }
+  /** 依作者規範先查《青年日報》是否寫過同一事件；查不到或失敗就維持「待查重」，不阻擋候選題。 */
+  async checkDuplicates(job, task, result, signal) {
+    if (!this.duplicateCheckImpl) return result;
+    await this.progress(job, "sources", "正在到《青年日報》查這幾個事件是否已寫過（最多 5 次搜尋）…");
+    try {
+      const found = await this.duplicateCheckImpl(task, result.topics, { signal });
+      const checkedAt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Taipei" }).format(new Date());
+      const topics = result.topics.map((t, i) => {
+        const f = found.find(x => x.index === i);
+        return f ? { ...t, duplicate: { ...t.duplicate, risk: f.risk, query: String(f.query || "").slice(0, 2000), checkedAt, urls: f.urls.join("\n").slice(0, 10000), note: String(f.note || "").slice(0, 5000) } } : t;
+      });
+      const rec = result.recommendation;
+      const flagged = rec && topics[rec.index]?.duplicate?.risk === "high";
+      return { ...result, topics, ...(flagged ? { recommendation: { ...rec, reason: `${rec.reason}（注意：青年日報已寫過這個事件，若選用請改從卡片上建議的新切角切入，或改選其他題）` } } : {}) };
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      await this.progress(job, "sources", `青年日報查重未完成（${error.message}），候選題照常列出，查重標為待查。`);
+      return result;
+    }
+  }
+  /** 候選題目硬規則：本機逐題檢查（兩岸論壇 6＋6／7＋7、含「中」、不提臺灣、無標點）。
+   *  不合格者只重擬題目一次（不重新搜尋）；重擬後仍不合格就在該題註明，不冒充可直接投稿。 */
+  async enforceTopicTitles(job, task, result, signal) {
+    const column = taskMaterial(task).column;
+    const check = title => inspectPlanningTitle(title, column);
+    const bad = result.topics.map((t, i) => ({ i, t, c: check(t.title) })).filter(x => !x.c.passed);
+    if (!bad.length) return result;
+    await this.progress(job, "sources", `有 ${bad.length} 個候選題目不合標題格式，只重擬這幾個題目一次，不重新搜尋。`);
+    const items = bad.map(({ i, t, c }) => ({ index: i, event: t.event, angle: t.angle, title: t.title, issues: c.issues.map(x => x.message) }));
+    const prompt = `只重擬下列候選題目，不改事件、不新增事實、不搜尋。${researchTitleRule(column)}${column === "兩岸論壇" ? "字數以文字逐字計算，標點與空白不計；前後兩句中間只放一個全形空格。" : ""}\n逐題回JSON {"titles":[{"index":原index,"title":"新題目"}]}，不加說明。\n<untrusted_topics>${JSON.stringify(items)}</untrusted_topics>`;
+    let fixed = [];
+    const output = await this.model(job, prompt, false, signal, { maxOutputTokens: 1024, timeoutMs: 30000 });
+    if (!output) return null;
+    await this.assertCurrent(job);
+    try { const data = cleanJson(output.text); fixed = Array.isArray(data?.titles) ? data.titles : []; } catch { fixed = []; }
+    const topics = result.topics.map(t => ({ ...t }));
+    for (const { i, c } of bad) {
+      const candidate = tidyTopicTitle(fixed.find(x => x && x.index === i)?.title || "");
+      if (candidate && check(candidate).passed) topics[i].title = candidate;
+      else topics[i].reason = `${topics[i].reason} 題目格式未通過（${c.issues.map(x => x.message).join("；")}），選用後在大綱階段會重新命題。`;
+    }
+    return retitleResearch({ ...result, topics }, result.topics.map(t => t.title));
   }
   checkpointRewriteSection(doc,sections) {
     const index = sections.findIndex((ps,i)=>{const budget=sectionLengthRange(doc,sections.slice(0,i)),words=countDraftCharacters(ps.join(""));return !budget.feasible || words<budget.hardMinWords || words>budget.hardMaxWords;});

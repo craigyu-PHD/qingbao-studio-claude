@@ -22,12 +22,13 @@ test("選題提示帶入專欄標題格式，且不要求模型重抄來源", ()
   assert.match(prompt, /不要重抄標題或摘要/);
 });
 
-test("來源由本機依實際搜尋結果回填；未觀察到的網址不列入", () => {
+test("來源由本機依實際搜尋結果回填；模型自創網址原樣留給契約檢查拒絕", () => {
   const observed = [{ url: "https://a.test/1", title: "甲", publisher: "a.test", date: "2026-12-01" }, { url: "https://b.test/2", title: "乙", publisher: "b.test", date: "" }];
   const raw = JSON.stringify({ kind: "research", summary: "", topics: [{ title: "t", sourceUrls: ["https://a.test/1", "https://b.test/2", "https://x.invalid/"] }], sources: [] });
   const filled = JSON.parse(fillResearchSources(raw, observed));
-  assert.deepEqual(filled.sources.map(s => s.url), ["https://a.test/1", "https://b.test/2"]);
+  assert.deepEqual(filled.sources.map(s => s.url), ["https://a.test/1", "https://b.test/2", "https://x.invalid/"]);
   assert.equal(filled.sources[0].title, "甲");
+  assert.equal(filled.sources[2].title, "");
   assert.equal(fillResearchSources("not json", observed), "not json");
 });
 
@@ -51,4 +52,35 @@ test("不論哪條路徑存入的候選題目，存檔與顯示都不帶冒號",
   const shown = researchData(old);
   assert.equal(shown.topics[0].title, "中共整頓微短劇　暴露宣傳焦慮");
   assert.equal(tidyTopicTitle("中共軍改︰難掩虛空"), "中共軍改　難掩虛空");
+});
+
+test("摘要與推薦理由引用的舊題目跟著換成無冒號版本", async () => {
+  const { tidyResearchTopics } = await import("../src/lib/collaboration.mjs");
+  const r = tidyResearchTopics({ kind: "research", summary: "推薦第1題「中共整頓微短劇：暴露宣傳焦慮」", recommendation: { index: 0, reason: "「中共整頓微短劇：暴露宣傳焦慮」時效最佳" }, topics: [{ title: "中共整頓微短劇：暴露宣傳焦慮" }] });
+  assert.equal(r.summary, "推薦第1題「中共整頓微短劇　暴露宣傳焦慮」");
+  assert.doesNotMatch(r.recommendation.reason, /：/);
+});
+
+test("查重回覆只採用實際搜尋到的青年日報網址，模型自稱重複卻無網址降為待查", async () => {
+  const { parseDuplicateCheck } = await import("../src/browser/claude-research.mjs");
+  const blocks = [
+    { type: "web_search_tool_result", content: [{ url: "https://www.ydn.com.tw/news/a" }, { url: "https://example.com/x" }] },
+    { type: "text", text: '結果：[{"index":0,"risk":"high","urls":["https://www.ydn.com.tw/news/a","https://www.ydn.com.tw/news/invented"]},{"index":1,"risk":"medium","urls":["https://example.com/x"]},{"index":2,"risk":"low","urls":[]},{"index":9,"risk":"low"}]' },
+  ];
+  const r = parseDuplicateCheck(blocks, 5);
+  assert.deepEqual(r.map(x => [x.index, x.risk, x.urls.length]), [[0, "high", 1], [1, "pending", 0], [2, "low", 0]]);
+  assert.throws(() => parseDuplicateCheck([{ type: "text", text: "沒有 JSON" }], 5), /有效格式/);
+});
+
+test("「中」引號依作者規範保留；句中問號改成兩句分隔、句尾問號去掉", () => {
+  assert.equal(tidyTopicTitle("「中」國夢碎難掩　經濟虛空危機"), "「中」國夢碎難掩　經濟虛空危機");
+  assert.equal(inspectPlanningTitle("「中」國軍演頻繁　難掩戰力短板", "兩岸論壇").issues.some(i => i.code === "planning-title-rule"), false);
+  assert.equal(tidyTopicTitle("中共整肅將領？削弱指揮體系"), "中共整肅將領　削弱指揮體系");
+  assert.equal(tidyTopicTitle("中共還能撐多久？"), "中共還能撐多久");
+  assert.equal(tidyTopicTitle("中共“窮兵黷武”　難掩虛空"), "中共窮兵黷武　難掩虛空");
+});
+
+test("「中國軍演」不會被誤判成提到國軍；真的寫國軍仍擋下", () => {
+  assert.equal(inspectPlanningTitle("中國軍演頻繁　難掩戰力短板", "兩岸論壇").passed, true);
+  assert.equal(inspectPlanningTitle("國軍嚴陣以待　中共再度施壓", "兩岸論壇").passed, false);
 });

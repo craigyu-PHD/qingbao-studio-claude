@@ -1,7 +1,7 @@
 // 瀏覽器內的「本機 API」：沿用原本機版 /api/* 路由與後端邏輯，只把儲存換成 localStorage、模型換成 Claude。
 import { browserDatabase } from "./db.mjs";
 import { browserProviderStore } from "./provider-store.mjs";
-import { createClaudeSearch, claudeFetchOriginal } from "./claude-research.mjs";
+import { createClaudeSearch, createClaudeDuplicateCheck, claudeFetchOriginal } from "./claude-research.mjs";
 import { listClaudeModels, setClaudeObserver } from "../../server/claude.mjs";
 import { publishLive, resetLive } from "../lib/live-feed.mjs";
 import { JobRunner } from "../../server/jobs.mjs";
@@ -17,6 +17,7 @@ function boot() {
     const providers = browserProviderStore();
     const jobs = new JobRunner(db, providers, {
       publicSearchImpl: createClaudeSearch(providers),
+      duplicateCheckImpl: createClaudeDuplicateCheck(providers),
       fetchOriginalImpl: claudeFetchOriginal,
       budgetMs: 900000, maxBudgetMs: 900000,
       callTimeoutMs: 300000, maxCallTimeoutMs: 300000,

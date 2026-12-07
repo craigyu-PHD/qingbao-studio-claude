@@ -90,21 +90,26 @@ export function researchTaskResultSchema(topicCount = 5, allowedUrls = []) {
   ]);
 }
 // 候選題目格式：取自作者 Obsidian〈06-《青年日報-兩岸論壇+國際瞭望》〉的標題要求（6＋6／7＋7、含「中」或「中共」、聚焦中共、不提臺灣）。
-export const TITLE_PUNCTUATION = /[：:︰﹕∶？?！!「」『』"“”—–]|--/u;
+// 「中」這類中文引號是作者規範允許的寫法（writing-rules.md 標題引擎），不列入禁用。
+export const TITLE_PUNCTUATION = /[：:︰﹕∶？?！!"“”—–]|--/u;
 export function researchTitleRule(column = "兩岸論壇") {
   return column === "兩岸論壇"
-    ? "每題title就是可直接投稿的候選題目，必須符合〈兩岸論壇〉標題格式：前後兩句以一個全形空格隔開，採6＋6或7＋7字；須含「中」或「中共」；聚焦中共的作為與其矛盾、代價或困境，第二句補充或深化第一句（例如「中共窮兵黷武　難掩內部虛空」）；不得出現臺灣、台灣、我國、國軍；不得有冒號、問號、驚嘆號、引號、破折號或其他標點；不寫成新聞流水帳或論文題名。"
-    : "每題title就是可直接投稿的候選題目：一句或以全形空格隔開的兩句，簡潔且有定性判斷，不寫成新聞流水帳或論文題名；不得有冒號、問號、驚嘆號、引號或破折號。";
+    ? "每題title就是可直接投稿的候選題目，必須符合〈兩岸論壇〉標題格式：前後兩句以一個全形空格隔開，採6＋6或7＋7字；須含「中」或「中共」；聚焦中共的作為與其矛盾、代價或困境，第二句補充或深化第一句（例如「中共窮兵黷武　難掩內部虛空」）；不得出現臺灣、台灣、我國、國軍；不得有冒號、問號、驚嘆號、破折號或西式引號，標點只可用「中」這類中文引號；不寫成新聞流水帳或論文題名。"
+    : "每題title就是可直接投稿的候選題目：一句或以全形空格隔開的兩句，簡潔且有定性判斷，不寫成新聞流水帳或論文題名；不得有冒號、問號、驚嘆號、破折號或西式引號。";
 }
-/** 本機修整候選題目：把冒號、破折號換成全形空格，去掉問號與引號；不改字。 */
+/** 本機修整候選題目：冒號、破折號與句中問號驚嘆號換成全形空格，句尾問號驚嘆號與西式引號去掉；「中」引號保留；不改字。 */
 export function tidyTopicTitle(title = "") {
-  return String(title).replace(/\s*(?:[：:︰﹕∶]|——|--|—|–)\s*/gu, "　").replace(/[？?！!「」『』"“”]/gu, "").replace(/\s+/gu, m => (m.includes("　") ? "　" : " ")).trim();
+  return String(title).replace(/\s*(?:[：:︰﹕∶]|——|--|—|–)\s*/gu, "　").replace(/\s*[？?！!]+\s*(?=\S)/gu, "　").replace(/[？?！!"“”]/gu, "").replace(/\s+/gu, m => (m.includes("　") ? "　" : " ")).trim();
 }
 /** 候選題目一律不帶冒號等標點：不論結果來自找題任務、問小青對話或舊存檔，存入與顯示前都經過這裡。 */
 export function tidyResearchTopics(result) {
-  return result?.kind === "research" && Array.isArray(result.topics)
-    ? { ...result, topics: result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title) })) }
-    : result;
+  if (result?.kind !== "research" || !Array.isArray(result.topics)) return result;
+  return retitleResearch({ ...result, topics: result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title) })) }, result.topics.map(t => t.title));
+}
+/** 題目改過後，摘要與推薦理由裡引用的舊題目一併換成新題目，聊天訊息不再出現舊的冒號版本。 */
+export function retitleResearch(result, before = []) {
+  const swap = text => before.reduce((out, old, i) => (typeof out === "string" && old && result.topics[i] && old !== result.topics[i].title ? out.split(old).join(result.topics[i].title) : out), text);
+  return { ...result, summary: swap(result.summary), ...(result.recommendation ? { recommendation: { ...result.recommendation, reason: swap(result.recommendation.reason) } } : {}) };
 }
 export function researchContractPrompt(topicCount = 5, allowedUrls = [], column = "") {
   const schema = z.toJSONSchema(researchTaskResultSchema(topicCount, allowedUrls));
@@ -166,12 +171,12 @@ export function inspectPlanningTitle(title, column) {
   const structure = { left: parts[0]?.count || 0, right: parts[1]?.count || 0 };
   if (!value) issues.push({ code: 'planning-title-empty', message: '文章規劃須提出正式題目，不能沿用候選名稱填空。' });
   if (value && column !== '兩岸論壇' && TITLE_PUNCTUATION.test(value))
-    issues.push({ code: 'planning-title-rule', message: '正式題目不得含冒號、問號、驚嘆號、引號或破折號。' });
+    issues.push({ code: 'planning-title-rule', message: '正式題目不得含冒號、問號、驚嘆號、西式引號或破折號。' });
   if (value && column === '兩岸論壇') {
     if (parts.length !== 2 || ![6,7].includes(structure.left) || structure.left !== structure.right)
       issues.push({ code: 'planning-title-meter', message: `正式題目實際字數${structure.left}＋${structure.right}，兩岸論壇須採6＋6或7＋7。` });
-    if (!value.includes('中') || TITLE_PUNCTUATION.test(value) || /臺灣|台灣|我國|國軍/u.test(value))
-      issues.push({ code: 'planning-title-rule', message: '正式題目須含「中」，且不得含冒號、問號、引號、破折號、臺灣、台灣、我國或國軍。' });
+    if (!value.includes('中') || TITLE_PUNCTUATION.test(value) || /臺灣|台灣|我國|(?<!中」?)國軍/u.test(value))
+      issues.push({ code: 'planning-title-rule', message: '正式題目須含「中」，且不得含冒號、問號、驚嘆號、西式引號、破折號、臺灣、台灣、我國或國軍。' });
   }
   return { passed: issues.length === 0, title: value, structure, issues };
 }

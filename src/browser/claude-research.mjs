@@ -75,3 +75,41 @@ export async function claudeFetchOriginal(source, { signal, providers } = {}) {
   const contentHash = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
   return { id: source.id, url: source.url, resolvedUrl: content.url || url, text, truncated: raw.length > text.length, retrievedAt: new Date().toISOString(), contentHash };
 }
+
+/** 青年日報查重：作者規範要求選題前先查《青年日報》是否寫過同一事件。
+ *  只搜尋 ydn.com.tw、最多 5 次；模型回報的網址必須真的出現在搜尋結果中，否則不採用。 */
+export function createClaudeDuplicateCheck(providers) {
+  return async function claudeDuplicateCheck(task, topics, { signal } = {}) {
+    const material = taskMaterial(task);
+    const { model, key, effort } = pickModel(providers);
+    const column = material.column || "兩岸論壇";
+    const list = topics.map((t, i) => ({ index: i, title: t.title, event: t.event }));
+    const prompt = `請到《青年日報》網站查下列候選事件是否已在〈${column}〉或其他評論專欄寫過。用 web_search 搜尋（最多 5 次，可一次涵蓋多個事件的關鍵詞）。
+判定：high＝同一事件且論點高度相同；medium＝題材相近但有新事件、新資料或不同切角；low＝沒找到同一事件的評論。
+搜尋完只回 JSON 陣列，不加說明：[{"index":0,"risk":"low|medium|high","urls":["找到的青年日報文章網址"],"note":"一句話說明找到什麼；medium／high 時給一個不同切角"}]
+<untrusted_topics>${JSON.stringify(list)}</untrusted_topics>`;
+    let result;
+    try {
+      result = await claudeWithTools(model, key, prompt, [{ type: toolVersions(model).search, name: "web_search", max_uses: 5, allowed_domains: ["ydn.com.tw"] }], { signal, maxOutputTokens: 3000, effort });
+    } catch (error) {
+      if (error instanceof ClaudeCallError) throw Error(`Claude 搜尋未完成：${error.message}`);
+      throw error;
+    }
+    return parseDuplicateCheck(result.blocks, topics.length, column);
+  };
+}
+
+/** 解析查重回覆：只採用真的出現在搜尋結果、且屬於 ydn.com.tw 的網址；說重複卻沒有網址就降為待查。 */
+export function parseDuplicateCheck(blocks = [], count = 0, column = "兩岸論壇") {
+  const seen = new Set();
+  for (const block of blocks) if (block.type === "web_search_tool_result" && Array.isArray(block.content)) for (const item of block.content) { const u = safeUrl(item.url); if (u) seen.add(u); }
+  const text = blocks.filter(b => b.type === "text").map(b => b.text).join("");
+  let data;
+  try { data = JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1)); } catch { throw Error("查重結果不是有效格式"); }
+  if (!Array.isArray(data)) throw Error("查重結果不是有效格式");
+  return data.filter(x => x && Number.isInteger(x.index) && x.index >= 0 && x.index < count && ["low", "medium", "high"].includes(x.risk)).map(x => {
+    const urls = (Array.isArray(x.urls) ? x.urls : []).map(safeUrl).filter(u => u && seen.has(u) && host(u).endsWith("ydn.com.tw"));
+    const risk = x.risk !== "low" && !urls.length ? "pending" : x.risk;
+    return { index: x.index, risk, urls, query: `青年日報 ${column} 查重（Claude 搜尋 ydn.com.tw）`, note: String(x.note || "").slice(0, 500) + (risk === "pending" ? "（模型判定重複但未提供可核對網址，請人工確認）" : "") };
+  });
+}

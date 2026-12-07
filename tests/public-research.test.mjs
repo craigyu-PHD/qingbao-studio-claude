@@ -1,4 +1,11 @@
 import test from 'node:test';
+// 測試資料固定在 2026-10-04；若用真實日期，過了 7 天的搜尋視窗後就會全部被當成過期新聞而失敗。
+// 這裡把時鐘定錨在測試資料的日期，但仍照真實流速前進（逾時判斷照常運作）。
+{
+  const RealDate = Date, anchor = RealDate.parse('2026-10-04T12:00:00+08:00'), start = RealDate.now();
+  const now = () => anchor + (RealDate.now() - start);
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [now()])); } static now() { return now(); } };
+}
 import assert from 'node:assert/strict';
 import { publicSearch, validPublicSearch, publicResearchQuery, PublicSearchError } from '../server/public-research.mjs';
 import { JobRunner, compactResearchExtra, compactTaskPrompt } from '../server/jobs.mjs';
@@ -93,7 +100,7 @@ test('公共metadata到五題JSON，URL只能來自HTTP來源；查重與事件�
     const runner=new JobRunner(db,store(['gemini']),{publicSearchImpl:publicSearch,fetchImpl:metadataFetch,generateImpl:async(_id,_key,prompt,options)=>{
       calls++;assert.equal(options.search,false);assert.ok(prompt.includes('<grounded_urls>'));
       const sources=[{url:'https://www.cna.com.tw/news/acn/fixture1.aspx',title:'模型猜標題',publisher:'guess',date:'1900-01-01',tier:'1',excerpt:'模型猜原文'},{url:'https://example.org/recent',title:'模型猜標題',publisher:'guess',date:'1900-01-01',tier:'1',excerpt:'模型猜原文'}];
-      return{text:JSON.stringify({kind:'research',summary:'合成五題',recommendation:{index:0,reason:'合成比較'},topics:Array.from({length:5},(_,i)=>({title:`題${i+1}`,event:`合成事件${i+1}`,eventDate:'2026-10-04',angle:'合成問題',reason:'合成理由',sourceUrls:sources.map(s=>s.url),duplicate:{risk:'low',query:'guessed',checkedAt:'2026-10-04',urls:'https://invented.example',note:'模型猜測'}})),sources}),searched:false,sources:[],queries:[],model:'synthetic-text'};
+      return{text:JSON.stringify({kind:'research',summary:'合成五題',recommendation:{index:0,reason:'合成比較'},topics:Array.from({length:5},(_,i)=>({title:['中共軍演頻繁　難掩戰力短板','中共整頓短劇　暴露宣傳焦慮','中共債務攀升　拖累地方財政','中共整肅將領　削弱指揮體系','中共擴建漁船　加劇區域緊張'][i],event:`合成事件${i+1}`,eventDate:'2026-10-04',angle:'合成問題',reason:'合成理由',sourceUrls:sources.map(s=>s.url),duplicate:{risk:'low',query:'guessed',checkedAt:'2026-10-04',urls:'https://invented.example',note:'模型猜測'}})),sources}),searched:false,sources:[],queries:[],model:'synthetic-text'};
     }});
     const job=await runner.create(prepared.id);assert.equal((await settle(runner,job.id)).status,'complete');assert.equal(calls,1);
     const w=await readWorkspace(db,'standalone-owner');const research=JSON.parse(w.library.documents[0].collaboration.researchResult);
@@ -339,4 +346,57 @@ test('品質補件期間稿件修改使舊patch失效，不吞掉stale為回填�
     assert.equal(latest.pending, null); assert.equal(latest.library.documents[0].collaboration.quality, null);
     assert.match(latest.library.documents[0].body, /作者新增的隔離內容/); assert.equal(f.calls.length, 2);
   } finally { release(); f.db.close(); }
+});
+
+const researchReply = titles => {
+  const sources=[{url:'https://www.cna.com.tw/news/acn/fixture1.aspx',title:'',publisher:'',date:'',tier:'4',excerpt:''},{url:'https://example.org/recent',title:'',publisher:'',date:'',tier:'4',excerpt:''}];
+  return JSON.stringify({kind:'research',summary:'合成五題',recommendation:{index:0,reason:'合成比較'},topics:titles.map((title,i)=>({title,event:`合成事件${i+1}`,eventDate:'',angle:'合成問題',reason:'合成理由',sourceUrls:sources.map(s=>s.url),duplicate:{risk:'pending',query:'',checkedAt:'',urls:'',note:''}})),sources});
+};
+const goodTitles=['中共軍演頻繁　難掩戰力短板','中共整頓短劇　暴露宣傳焦慮','中共債務攀升　拖累地方財政','中共整肅將領　削弱指揮體系','中共擴建漁船　加劇區域緊張'];
+test('候選題目格式不合：只重擬不合格題目一次、不重新搜尋，重擬通過才採用',async()=>{
+  const db=localDatabase();let calls=0,searches=0;const prompts=[];
+  try{
+    const prepared=await prepare(db);
+    const bad=['中共整頓微短劇：暴露宣傳焦慮','台灣海峽情勢　中共再度施壓',...goodTitles.slice(2)];
+    const runner=new JobRunner(db,store(['gemini']),{publicSearchImpl:async(t,o)=>{searches++;return publicSearch(t,{...o,fetchImpl:metadataFetch});},generateImpl:async(_id,_key,prompt)=>{
+      calls++;prompts.push(prompt);
+      if(calls===1)return{text:researchReply(bad),model:'synthetic'};
+      return{text:JSON.stringify({titles:[{index:0,title:'中共整頓短劇　暴露宣傳焦慮'},{index:1,title:'中共海上施壓　難掩外交孤立'}]}),model:'synthetic'};
+    }});
+    const job=await runner.create(prepared.id);assert.equal((await settle(runner,job.id)).status,'complete');
+    assert.equal(calls,2);assert.equal(searches,1);assert.match(prompts[1],/只重擬/);assert.equal(prompts[1].includes('<grounded_urls>'),false);
+    const research=JSON.parse((await readWorkspace(db,'standalone-owner')).library.documents[0].collaboration.researchResult);
+    assert.deepEqual(research.topics.slice(0,2).map(t=>t.title),['中共整頓短劇　暴露宣傳焦慮','中共海上施壓　難掩外交孤立']);
+    assert.ok(research.topics.every(t=>!/[：:？?]|臺灣|台灣/.test(t.title)));
+  }finally{db.close();}
+});
+test('候選題目重擬仍不合格：不冒充合格，在該題註明且不再加呼叫',async()=>{
+  const db=localDatabase();let calls=0;
+  try{
+    const prepared=await prepare(db);
+    const runner=new JobRunner(db,store(['gemini']),{publicSearchImpl:publicSearch,fetchImpl:metadataFetch,generateImpl:async()=>{
+      calls++;
+      if(calls===1)return{text:researchReply(['中共軍演','中共整頓短劇　暴露宣傳焦慮',...goodTitles.slice(2)]),model:'synthetic'};
+      return{text:'不是JSON',model:'synthetic'};
+    }});
+    const job=await runner.create(prepared.id);assert.equal((await settle(runner,job.id)).status,'complete');assert.equal(calls,2);
+    const research=JSON.parse((await readWorkspace(db,'standalone-owner')).library.documents[0].collaboration.researchResult);
+    assert.match(research.topics[0].reason,/題目格式未通過/);assert.doesNotMatch(research.topics[1].reason,/題目格式未通過/);
+  }finally{db.close();}
+});
+
+test('青年日報查重：結果寫進候選；查重失敗不擋候選題、維持待查',async()=>{
+  for (const mode of ['ok','fail']) {
+    const db=localDatabase();let checks=0;
+    try{
+      const prepared=await prepare(db);
+      const runner=new JobRunner(db,store(['gemini']),{publicSearchImpl:publicSearch,fetchImpl:metadataFetch,
+        duplicateCheckImpl:async(_t,topics)=>{checks++;assert.equal(topics.length,5);if(mode==='fail')throw Error('合成查重失敗');return[{index:0,risk:'high',urls:['https://www.ydn.com.tw/news/newsInsidePage?chapterID=1'],query:'q',note:'已寫過同一事件'}];},
+        generateImpl:async()=>({text:researchReply(goodTitles),model:'synthetic'})});
+      const job=await runner.create(prepared.id);assert.equal((await settle(runner,job.id)).status,'complete');assert.equal(checks,1);
+      const t=JSON.parse((await readWorkspace(db,'standalone-owner')).library.documents[0].collaboration.researchResult).topics;
+      if(mode==='ok'){assert.equal(t[0].duplicate.risk,'high');assert.match(t[0].duplicate.urls,/ydn\.com\.tw/);assert.equal(t[1].duplicate.risk,'pending');}
+      else assert.ok(t.every(x=>x.duplicate.risk==='pending'));
+    }finally{db.close();}
+  }
 });
