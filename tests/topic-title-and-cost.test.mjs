@@ -38,3 +38,17 @@ test("論事規格採進階批判版：只剖析中共、結語停在診斷不�
   assert.doesNotMatch(EDITORIAL_SPEC, /國防意志|支持國防|強化危機意識/);
   assert.match(REVIEW_GATES, /停在診斷/);
 });
+
+test("不論哪條路徑存入的候選題目，存檔與顯示都不帶冒號", async () => {
+  const { resultPatch, researchData } = await import("../src/lib/collaboration.mjs");
+  const { researchFixture, freshFixture } = await import("./fixtures.mjs");
+  const withColon = { ...researchFixture, topics: researchFixture.topics.map(t => ({ ...t, title: "中共整頓微短劇：暴露宣傳焦慮" })) };
+  const d = freshFixture();
+  const patch = resultPatch(d, withColon, "discuss", { searched: true });
+  assert.doesNotMatch(patch.collaboration.researchResult, /整頓微短劇[：:]/);
+  // 舊存檔仍有冒號時，顯示前也會清掉
+  const old = { ...d, collaboration: { ...d.collaboration, researchResult: JSON.stringify(withColon) } };
+  const shown = researchData(old);
+  assert.equal(shown.topics[0].title, "中共整頓微短劇　暴露宣傳焦慮");
+  assert.equal(tidyTopicTitle("中共軍改︰難掩虛空"), "中共軍改　難掩虛空");
+});

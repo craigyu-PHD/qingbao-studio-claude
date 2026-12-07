@@ -90,7 +90,7 @@ export function researchTaskResultSchema(topicCount = 5, allowedUrls = []) {
   ]);
 }
 // 候選題目格式：取自作者 Obsidian〈06-《青年日報-兩岸論壇+國際瞭望》〉的標題要求（6＋6／7＋7、含「中」或「中共」、聚焦中共、不提臺灣）。
-export const TITLE_PUNCTUATION = /[：:？?！!「」『』"“”—–]|--/u;
+export const TITLE_PUNCTUATION = /[：:︰﹕∶？?！!「」『』"“”—–]|--/u;
 export function researchTitleRule(column = "兩岸論壇") {
   return column === "兩岸論壇"
     ? "每題title就是可直接投稿的候選題目，必須符合〈兩岸論壇〉標題格式：前後兩句以一個全形空格隔開，採6＋6或7＋7字；須含「中」或「中共」；聚焦中共的作為與其矛盾、代價或困境，第二句補充或深化第一句（例如「中共窮兵黷武　難掩內部虛空」）；不得出現臺灣、台灣、我國、國軍；不得有冒號、問號、驚嘆號、引號、破折號或其他標點；不寫成新聞流水帳或論文題名。"
@@ -98,7 +98,13 @@ export function researchTitleRule(column = "兩岸論壇") {
 }
 /** 本機修整候選題目：把冒號、破折號換成全形空格，去掉問號與引號；不改字。 */
 export function tidyTopicTitle(title = "") {
-  return String(title).replace(/\s*(?:[：:]|——|--|—|–)\s*/gu, "　").replace(/[？?！!「」『』"“”]/gu, "").replace(/\s+/gu, m => (m.includes("　") ? "　" : " ")).trim();
+  return String(title).replace(/\s*(?:[：:︰﹕∶]|——|--|—|–)\s*/gu, "　").replace(/[？?！!「」『』"“”]/gu, "").replace(/\s+/gu, m => (m.includes("　") ? "　" : " ")).trim();
+}
+/** 候選題目一律不帶冒號等標點：不論結果來自找題任務、問小青對話或舊存檔，存入與顯示前都經過這裡。 */
+export function tidyResearchTopics(result) {
+  return result?.kind === "research" && Array.isArray(result.topics)
+    ? { ...result, topics: result.topics.map(t => ({ ...t, title: tidyTopicTitle(t.title) })) }
+    : result;
 }
 export function researchContractPrompt(topicCount = 5, allowedUrls = [], column = "") {
   const schema = z.toJSONSchema(researchTaskResultSchema(topicCount, allowedUrls));
@@ -564,7 +570,7 @@ export function buildCollaborationPrompt(
 export function researchData(d) {
   try {
     return d.collaboration?.researchResult
-      ? parseCollaborationResult(d.collaboration.researchResult, "research")
+      ? tidyResearchTopics(parseCollaborationResult(d.collaboration.researchResult, "research"))
       : null;
   } catch {
     return null;
@@ -690,7 +696,7 @@ export function resultPatch(d, result, action, meta = {}) {
   const w = { ...d.collaboration };
   if (result.kind === "clarification") return null;
   if (result.kind === "research") {
-    const saved = JSON.stringify(result);
+    const saved = JSON.stringify(tidyResearchTopics(result));
     if (saved.length > 120000) throw new Error("研究結果過長，未截斷或套用。");
     return {
       collaboration: {

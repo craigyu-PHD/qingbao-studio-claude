@@ -434,6 +434,8 @@ export class JobRunner {
   }
   async repairOutline(job, task, result, output, signal) {
     const material = taskMaterial(task);
+    // 冒號、破折號等標點先在本機換成全形空格，不為此多叫一次模型。
+    if (Array.isArray(result.titles)) result.titles = result.titles.map(tidyTopicTitle);
     const invalidTitles = (result.titles || []).map(title => inspectPlanningTitle(title, material.column)).filter(x => !x.passed);
     if (invalidTitles.length) {
       job.outlineCandidate = { result, output: { model: output.model, provider: output.provider, sources: output.sources || [], searched: false } };
