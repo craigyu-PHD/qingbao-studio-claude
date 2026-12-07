@@ -209,7 +209,7 @@ export default function KeySetupWizard({ mode = "full", current, onDone, onClose
         {step === 4 && <section className="wizard-body wizard-done">
           <span className="wizard-done-mark"><Sparkles size={28}/></span>
           <h3>設定完成</h3>
-          <p>{mode === "models" ? "新的模型與強度已生效，下一個任務開始使用。" : "金鑰已用 PIN 加密存在這台裝置；下次打開網站輸入 PIN 即可進入。現在可以按左側「找主題」開始寫作。"}</p>
+          <p>{mode === "models" ? "新的模型與強度已生效，下一個任務開始使用。" : "金鑰已用 PIN 加密存在這台裝置；下次打開網站輸入 PIN 即可進入。現在可以在右邊「問小青」寫下想評論的方向，或直接按「直接找 5 個候選主題」開始。"}</p>
           <button type="button" className="wizard-primary" onClick={onClose}>開始使用<ArrowRight size={16}/></button>
         </section>}
       </div>

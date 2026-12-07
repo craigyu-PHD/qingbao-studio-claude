@@ -737,3 +737,22 @@ html .studio.v9.workbench-continuous.desk {
 @keyframes at-beam { to { offset-distance: 100%; } }
 @keyframes at-listin { from { opacity: 0; transform: translateY(-8px) scale(.86); } to { opacity: 1; transform: none; } }
 @keyframes at-clip { from { opacity: 0; transform: translate(26px, -18px) rotate(12deg) scale(.7); } }
+
+/* 候選卡片：題目格式與青年日報查重狀態 */
+html .studio.v9.workbench-continuous.desk {
+  & .dk-topic p.dk-topic-note { margin-top: 6px; font-size: var(--fs-s); line-height: 1.5; -webkit-line-clamp: 2; color: var(--muted); }
+  & .dk-topic p.dk-topic-note[data-tone="warn"], & .dk-topic p.dk-topic-note[data-tone="high"] { color: var(--warn); font-weight: 700; }
+  & .dk-topic p.dk-topic-note[data-tone="medium"] { color: color-mix(in srgb, var(--warn) 75%, var(--text)); }
+  & .dk-topic p.dk-topic-note[data-tone="low"] { color: var(--ok); }
+}
+
+/* 動態收斂：不做簡報式的滑入、彈跳、旋轉飛入；只保留短淡入與「正在工作」的狀態提示。 */
+html .studio.v9.workbench-continuous.desk {
+  & .dk-stage[data-dir="fwd"] .dk-view, & .dk-stage[data-dir="back"] .dk-view, & .dk-copilot, & .dk-hero-pet, & .dk-card, & .dk-topic { animation: at-fade .2s ease-out both; }
+  & .dk-topic:nth-child(n) { animation-delay: 0s; }
+  & .dk-cheer { animation: at-toast 3.2s ease-out both; pointer-events: none; font-size: var(--fs); }
+  & .dk-clips li { animation: at-fade .25s ease-out both; }
+  & .aurora i, & .brand strong { animation: none; }
+}
+@keyframes at-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes at-toast { 0% { opacity: 0; transform: translate(-50%, 6px); } 4% { opacity: 1; transform: translate(-50%, 0); } 92% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }

@@ -88,6 +88,16 @@ import {
   inspectPlanningTitle,
 } from "./lib/collaboration.mjs";
 import { lintEditorial, lintSummary } from "./lib/editorial-standard.mjs";
+/** 候選卡片上的青年日報查重狀態。 */
+const duplicateLabel = dup => {
+  const n = String(dup?.urls || "").split("\n").filter(Boolean).length;
+  const note = dup?.note && dup.risk !== "pending" ? `；${dup.note}` : "";
+  return dup?.risk === "high" ? `青年日報已寫過同一事件（${n} 篇）${note}`
+    : dup?.risk === "medium" ? `青年日報有相近題材（${n} 篇）${note}`
+    : dup?.risk === "low" ? `青年日報查重：未見同一事件的評論${note}`
+    : /模型判定重複/.test(dup?.note || "") ? "青年日報可能寫過相近題材，但沒有取得可核對的網址；投稿前請自行搜尋確認"
+    : "青年日報查重：尚未完成，投稿前請自行搜尋確認";
+};
 import A4Editor from "./components/A4Editor.jsx";
 import { cloud, browserMode, getProviders, saveProviders, testProviderConnection, saveLocalExport, unlockProviders, lockProviders } from "./lib/host-bridge.mjs";
 import InlinePlan from "./components/InlinePlan.jsx";
@@ -203,7 +213,7 @@ export function JobRecovery({ presentation, busy, checkpointDetail, onRetry, onR
   return <div className="connection-help task-recovery" role="status"><span>{presentation.detail}{checkpointDetail && <small>{checkpointDetail}</small>}</span><span className="recovery-action">{presentation.recoverable ? <button type="button" onClick={presentation.recoveryAction === "retry" ? onRetry : onResume}>{presentation.recoveryLabel}</button> : presentation.retryWait ? `等待 ${presentation.retryWait} 秒後可續跑` : "目前無法續跑"}</span></div>;
 }
 export function JobStatusDetails({ presentation, task, quotaDetail }) {
-  return <div className="job-status-details" role="status"><h3>{presentation.label}</h3><p>{presentation.detail}</p><dl><div><dt>任務</dt><dd>{task ? ({research:"研究候選主題",outline:"正式題目與大綱",draft:"撰寫全文",quality:"品質檢核",revise:"精修正文",discuss:"主題對話"}[task.action] || task.action) : "目前沒有執行中的任務"}</dd></div><div><dt>模型</dt><dd>{presentation.modelLabel || "尚未指定"}</dd></div>{presentation.attempt > 0 && <div><dt>嘗試</dt><dd>第 {presentation.attempt} 次</dd></div>}{presentation.deadlineAt && <div><dt>本次執行期限</dt><dd>{clock(presentation.deadlineAt)}</dd></div>}{quotaDetail && <div><dt>免費額度</dt><dd>{quotaDetail}</dd></div>}</dl>{presentation.recoveryLabel && <p>續跑或重試請使用主題對話下方的「{presentation.recoveryLabel}」。</p>}{presentation.active && <p>正在等待伺服器結果；你可以在上方進度列停止本次任務。</p>}</div>;
+  return <div className="job-status-details" role="status"><h3>{presentation.label}</h3><p>{presentation.detail}</p><dl><div><dt>任務</dt><dd>{task ? ({research:"研究候選主題",outline:"正式題目與大綱",draft:"撰寫全文",quality:"品質檢核",revise:"精修正文",discuss:"主題對話"}[task.action] || task.action) : "目前沒有執行中的任務"}</dd></div><div><dt>模型</dt><dd>{presentation.modelLabel || "尚未指定"}</dd></div>{presentation.attempt > 0 && <div><dt>嘗試</dt><dd>第 {presentation.attempt} 次</dd></div>}{presentation.deadlineAt && <div><dt>本次執行期限</dt><dd>{clock(presentation.deadlineAt)}</dd></div>}{quotaDetail && <div><dt>免費額度</dt><dd>{quotaDetail}</dd></div>}</dl>{presentation.recoveryLabel && <p>續跑或重試請使用主題對話下方的「{presentation.recoveryLabel}」。</p>}{presentation.active && <p>正在等待模型結果；要中止請按問小青輸入框右邊的停止鈕。</p>}</div>;
 }
 
 function useGuestQuotaRefresh({ guest, ready, identityId, job, refreshSession, onError }) {
@@ -790,7 +800,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
       : a === "quality" && flow.quality.current ? (flow.quality.passed ? "查核通過，可以確認最終稿" : "查核完成，有幾處要處理") : "";
     if (!msg) return;
     setCheer(msg);
-    const t = setTimeout(() => setCheer(""), 6000);
+    const t = setTimeout(() => setCheer(""), 3200);
     return () => clearTimeout(t);
   }, [!!task]);
   useEffect(() => { if (state.clarification || paused) setCopilotOpen(true); }, [!!state.clarification, paused]);
@@ -886,6 +896,8 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
                         <h3>{topic.title}{research.recommendation?.index === index && <span className="dk-chip accent">小青首選</span>}{chosenIndex === index && <span className="dk-chip ok"><Check size={12}/>已選定</span>}</h3>
                         <p className="angle">{topic.angle}</p>
                         {topic.event && <p>{topic.eventDate ? `${topic.eventDate}　` : ""}{topic.event}</p>}
+                        {(() => { const c = inspectPlanningTitle(topic.title, d.column); return c.passed ? null : <p className="dk-topic-note" data-tone="warn">題目格式未通過：{c.issues[0].message.replace("正式題目", "題目")}選用後會在大綱階段重新命題。</p>; })()}
+                        <p className="dk-topic-note" data-tone={topic.duplicate?.risk || "pending"} title={topic.duplicate?.urls || ""}>{duplicateLabel(topic.duplicate)}</p>
                       </div>
                       <b>{chosenIndex === index ? "重新規劃" : "選這題"}<ArrowRight size={16}/></b>
                     </button>
@@ -1072,7 +1084,7 @@ export default function Studio({ identity, quota, refreshSession, onSessionExit,
           )}
         </div>
       </div>
-      {cheer && <button type="button" className="dk-cheer" onClick={() => setCheer("")} aria-live="polite"><Mascot mode="cheer" size={74}/><span>{cheer}</span></button>}
+      {cheer && <div className="dk-cheer" role="status" aria-live="polite"><Mascot mode="cheer" size={52}/><span>{cheer}</span></div>}
       {confirm && (
         <Confirm
           {...confirm}
